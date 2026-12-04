@@ -82,6 +82,13 @@ tracked application on demand, using the same company-resolution and creation pa
 Application form uses; the opening itself is kept (marked archived), not deleted, so there is
 still a record of what it became.
 
+**Cover letters.** Each opening has its own page with the posting, its fit and a cover
+letter ready to copy when you apply. Claude writes the letters over MCP, from the posting and
+the CV in your profile, one at a time (`prepare_application`) or for every opening that
+lacks one (`write_cover_letters`); you can edit them on the page or write your own. The
+openings list marks which ones have a letter, and converting an opening moves its letter to
+the application, so what you sent stays on the record.
+
 **Capture from the web.** Three ways to get a posting in without retyping it: paste a link
 and the API reads the site's own `schema.org/JobPosting` data, paste the text and it is
 parsed locally, or click a browser extension on the page you are already looking at. The
@@ -223,7 +230,7 @@ means something has to bring the process back up:
 | command | does |
 |---|---|
 | `npm run dev` | API + web + shared in watch mode |
-| `npm test` | every workspace (497 tests) |
+| `npm test` | every workspace (630 tests) |
 | `npm run lint` | [oxlint](https://oxc.rs/docs/guide/usage/linter) over every workspace (`npm run lint:fix` applies what it can fix) |
 | `npm run typecheck` | `tsc --build` across the project references |
 | `npm run build` | production web bundle |
@@ -369,20 +376,23 @@ an MCP client cannot destroy data, only add to or edit it. On top of the plain r
 | `get_agenda` | what is waiting today: due follow-ups, applications gone quiet, openings left sitting for two weeks (also `GET /api/agenda`) |
 | `bulk_change_status` | one status change across several applications ("mark these ghosted"), each with its own dated event |
 | `find_duplicate_groups` | the Duplicates page's sweep, read-only |
-| `list_openings` | now filterable by `q`, `location` and `source` |
+| `list_openings` | now filterable by `q`, `location` and `source`; each row says `hasCoverLetter` |
+| `save_cover_letter`, `get_cover_letter` | the cover letter of an opening or an application, one each, shown ready to copy on its page in the web app; `get_opening` and `get_application` include it too |
 | `get_profile`, `update_profile`, `rank_openings`, `score_postings` | what you are looking for, your openings scored against it best first with reasons, and postings scored before they are saved (see [`docs/automation.md`](docs/automation.md)) |
 | `list_contacts`, `get_contact`, `create_contact`, `update_contact`, `log_interaction`, `link_contact`, `list_linked_contacts` | the network: who works where, conversations, reconnect dates, and who played a part in which application (see [`docs/networking.md`](docs/networking.md)) |
 
 **Prompts** turn the routine chores into one click in the client's prompt menu. Each is a
 script telling the model which tools to call in which order, and none changes anything
-without asking first:
+without asking first (`write_cover_letters` saves the letters it was asked to write, but only
+for openings that have none):
 
 | prompt | does |
 |---|---|
 | `weekly_review` | walks the agenda: follow-up drafts, which quiet applications to mark ghosted, what to do with idle openings, a short summary |
 | `triage_openings` | recommends apply / research / archive for each saved opening, using your history with each company |
 | `log_email_update` | takes a pasted employer email, finds the application and records the status change, date and notes |
-| `prepare_application` | gathers an opening's posting and company history and drafts a cover letter, saved as a note |
+| `prepare_application` | gathers an opening's posting, your profile and your company history, drafts a cover letter in the posting's language and saves it on the opening once you are happy |
+| `write_cover_letters` | writes and saves a cover letter for each saved opening that has none, best fit first (optional `limit` and `minFit`) |
 | `interview_prep` | builds a prep sheet from an application, its history and your notes |
 | `draft_outreach` | finds who you know at a company, suggests who can help, drafts a referral or intro request, and logs it once sent |
 

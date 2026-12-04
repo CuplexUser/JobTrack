@@ -9,6 +9,7 @@ import {
 import type { Deps } from '../deps.js';
 import { notFound } from '../lib/errors.js';
 import { fitOpening, rankOpenings, rankPostings } from '../services/fit.service.js';
+import { withCoverLetterFlags } from '../services/cover-letters.service.js';
 import {
   convertOpening,
   createOpening,
@@ -24,7 +25,8 @@ export async function openingRoutes(app: FastifyInstance, deps: Deps): Promise<v
     // `archived=true` is the web app's name for `includeArchived`, kept so its links still work.
     const { archived, ...query } = request.query as Record<string, unknown>;
     const filter = openingFilterSchema.parse({ includeArchived: archived, ...query });
-    return { openings: await rankOpenings(repos, deps.search, filter) };
+    // `hasCoverLetter` is added after ranking: it is not part of what the fit score hashes.
+    return { openings: await withCoverLetterFlags(repos, await rankOpenings(repos, deps.search, filter)) };
   });
 
   /**

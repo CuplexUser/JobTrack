@@ -14,7 +14,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query';
-import type { BackupConfigPatch, KnownLocationChange } from '@jobtrack/shared';
+import type { BackupConfigPatch, CoverLetterTarget, KnownLocationChange } from '@jobtrack/shared';
 import { api } from './index.js';
 
 export const keys = {
@@ -49,6 +49,7 @@ export const keys = {
   contact: (id: string) => ['contact', id] as const,
   linkedContacts: (targetType: string, targetId: string) => ['contacts', 'linked', targetType, targetId] as const,
   opening: (id: string) => ['opening', id] as const,
+  coverLetter: (targetType: string, id: string) => ['cover-letter', targetType, id] as const,
   dbTargets: () => ['db-targets'] as const,
   dataStatus: () => ['data-status'] as const,
   meta: () => ['meta'] as const,
@@ -272,12 +273,67 @@ export function useDeleteNote() {
 }
 
 export function useOpenings(params: Record<string, unknown> = {}) {
-  return useQuery({ queryKey: keys.openings(params), queryFn: () => api.listOpenings(params) });
+  // Refetched on focus like `useOpening`, so letters written over MCP show up in the list.
+  return useQuery({
+    queryKey: keys.openings(params),
+    queryFn: () => api.listOpenings(params),
+    refetchOnWindowFocus: true,
+  });
+}
+
+/**
+ * One opening, for its detail page. Refetched when the window regains focus (the app turns
+ * that off by default): cover letters are written over MCP by another process, and coming
+ * back from Claude Desktop should show them without a reload.
+ */
+export function useOpening(id: string | undefined) {
+  return useQuery({
+    queryKey: keys.opening(id ?? ''),
+    queryFn: () => api.getOpening(id!),
+    enabled: Boolean(id),
+    refetchOnWindowFocus: true,
+  });
+}
+
+/** The cover letter of an opening or an application; refetched on focus for the same reason as `useOpening`. */
+export function useCoverLetter(targetType: CoverLetterTarget, id: string | undefined) {
+  return useQuery({
+    queryKey: keys.coverLetter(targetType, id ?? ''),
+    queryFn: async () => (await api.getCoverLetter(targetType, id!)).coverLetter,
+    enabled: Boolean(id),
+    refetchOnWindowFocus: true,
+  });
+}
+
+/** Saving or removing a letter changes the openings list's "has a letter" mark too. */
+function invalidateCoverLetter(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: ['cover-letter'] });
+  void client.invalidateQueries({ queryKey: ['openings'] });
+}
+
+export function useSaveCoverLetter() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ targetType, id, body }: { targetType: CoverLetterTarget; id: string; body: string }) =>
+      api.saveCoverLetter(targetType, id, body),
+    onSuccess: () => invalidateCoverLetter(client),
+  });
+}
+
+export function useDeleteCoverLetter() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ targetType, id }: { targetType: CoverLetterTarget; id: string }) =>
+      api.deleteCoverLetter(targetType, id),
+    onSuccess: () => invalidateCoverLetter(client),
+  });
 }
 
 function invalidateOpenings(client: QueryClient): void {
   void client.invalidateQueries({ queryKey: ['openings'] });
   void client.invalidateQueries({ queryKey: ['opening'] });
+  // Converting or deleting an opening moves or removes its cover letter.
+  void client.invalidateQueries({ queryKey: ['cover-letter'] });
   // Statistics count openings saved and converted.
   void client.invalidateQueries({ queryKey: ['dashboard', 'statistics'] });
 }

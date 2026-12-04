@@ -20,6 +20,7 @@
   "table.interactions": "Interaktioner",
   "table.contactLinks": "Personlänkar",
   "table.appSettings": "Inställningar",
+  "table.coverLetters": "Personliga brev",
 
   "database.title": "Databas",
   "database.envNote": "Anslutningsinställningar finns i <code>.env</code> och visas eller redigeras aldrig här.",

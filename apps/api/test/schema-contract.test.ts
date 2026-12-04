@@ -9,13 +9,23 @@ import { describe, expectTypeOf, it, expect } from 'vitest';
 import type {
   ApplicationRow,
   CompanyRow,
+  CoverLetterRow,
   JobOpeningRow,
   NoteRow,
   StatusEventRow,
   TagRow,
 } from '../src/db/schema.js';
-import type { JobApplication, JobOpening, Company, Note, StatusEvent, Tag } from '@jobtrack/shared';
-import { toApplication, toCompany, toNote, toOpening, toStatus, toTag, toWorkMode } from '../src/db/mappers.js';
+import type { CoverLetter, JobApplication, JobOpening, Company, Note, StatusEvent, Tag } from '@jobtrack/shared';
+import {
+  toApplication,
+  toCompany,
+  toCoverLetter,
+  toNote,
+  toOpening,
+  toStatus,
+  toTag,
+  toWorkMode,
+} from '../src/db/mappers.js';
 
 describe('row and wire types line up', () => {
   it('every wire field has a row field behind it', () => {
@@ -26,6 +36,7 @@ describe('row and wire types line up', () => {
     expectTypeOf<keyof Tag>().toExtend<keyof TagRow>();
     expectTypeOf<keyof Note>().toExtend<keyof NoteRow>();
     expectTypeOf<keyof JobOpening>().toExtend<keyof JobOpeningRow | 'savedOn'>();
+    expectTypeOf<keyof CoverLetter>().toExtend<keyof CoverLetterRow>();
   });
 
   it('mappers produce the wire shapes', () => {
@@ -34,6 +45,7 @@ describe('row and wire types line up', () => {
     expectTypeOf(toTag).returns.toEqualTypeOf<Tag>();
     expectTypeOf(toNote).returns.toEqualTypeOf<Note>();
     expectTypeOf(toOpening).returns.toEqualTypeOf<JobOpening>();
+    expectTypeOf(toCoverLetter).returns.toEqualTypeOf<CoverLetter>();
   });
 
   it('status event maps comment_text onto the clean wire name', () => {

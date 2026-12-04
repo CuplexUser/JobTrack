@@ -3,7 +3,8 @@
  *
  * The status timeline is the reason the app records events rather than just a current
  * status: "rejected" on its own tells you nothing, but "applied → screening → interview →
- * rejected, over five weeks" tells you where it actually went wrong.
+ * rejected, over five weeks" tells you where it actually went wrong. The cover letter card
+ * holds what was sent; a letter written for an opening moves here when it is converted.
  */
 
 import { useState } from 'react';
@@ -55,6 +56,7 @@ import { StatusTag } from '../components/StatusTag.js';
 import { ApplicationDrawer } from '../components/ApplicationDrawer.js';
 import { NoteModal } from '../components/NoteModal.js';
 import { ApplicationPeopleCard } from '../components/PeopleCard.js';
+import { CoverLetterCard } from '../components/CoverLetterCard.js';
 import { useStatusLabel } from '../hooks/useLabels.js';
 
 export function ApplicationDetailPage() {
@@ -229,6 +231,8 @@ export function ApplicationDetailPage() {
                 />
               )}
             </Card>
+
+            <CoverLetterCard targetType="application" targetId={data.id} />
 
             <Card
               title={t('detail.notesTitle', { count: data.notes.length })}

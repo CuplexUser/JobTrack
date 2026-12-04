@@ -14,7 +14,9 @@ you switch them on**, because each one writes to records you did not touch.
 The profile holds what you are after: a summary of your experience (a pasted CV works well),
 the job titles you want, where you would work, work modes, the lowest salary you would take,
 and words that make a posting better or rule it out. Every part is optional. Anything left
-blank is simply not scored.
+blank is simply not scored. The summary also feeds the cover letters Claude writes for your
+openings (the `prepare_application` and `write_cover_letters` prompts), so a full CV there
+makes for better letters.
 
 The Openings page then shows each opening's fit from 0 to 100, with a *Best fit first* order.
 Hover the score to see why. Fit is deliberately a sum of named parts rather than one opaque

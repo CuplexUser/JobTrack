@@ -77,6 +77,7 @@ function useTableLabels(): Record<string, string> {
     interactions: t('table.interactions'),
     contactLinks: t('table.contactLinks'),
     appSettings: t('table.appSettings'),
+    coverLetters: t('table.coverLetters'),
   };
 }
 

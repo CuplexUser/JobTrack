@@ -132,9 +132,13 @@ export interface OpeningSummary {
   convertedApplicationId?: string;
   /** 0 to 100 against the user's profile, with the reasons; absent when there is no profile. */
   fit?: FitSummary;
+  /** Whether a cover letter has been saved for it (`save_cover_letter`). */
+  hasCoverLetter?: boolean;
 }
 
-export function openingSummary(opening: JobOpeningView & { fit?: FitResult | null }): OpeningSummary {
+export function openingSummary(
+  opening: JobOpeningView & { fit?: FitResult | null; hasCoverLetter?: boolean },
+): OpeningSummary {
   const notes = opening.notes ?? '';
   const truncated = notes.length > OPENING_NOTES_PREVIEW_CHARS;
   return compact({
@@ -152,6 +156,7 @@ export function openingSummary(opening: JobOpeningView & { fit?: FitResult | nul
     archived: opening.archived ? true : undefined,
     convertedApplicationId: opening.convertedApplicationId ?? undefined,
     fit: opening.fit ? fitSummary(opening.fit) : undefined,
+    hasCoverLetter: opening.hasCoverLetter,
   });
 }
 

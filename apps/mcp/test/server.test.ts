@@ -25,6 +25,7 @@ import { registerCaptureTool } from '../src/tools/capture.js';
 import { registerContactTools } from '../src/tools/contacts.js';
 import { registerProfileTools } from '../src/tools/profile.js';
 import { registerSourceTools } from '../src/tools/sources.js';
+import { registerCoverLetterTools } from '../src/tools/cover-letters.js';
 import { PROMPT_NAMES, registerPrompts } from '../src/prompts.js';
 
 let deps: Deps;
@@ -45,6 +46,7 @@ beforeEach(async () => {
   registerContactTools(server, deps);
   registerProfileTools(server, deps);
   registerSourceTools(server, deps);
+  registerCoverLetterTools(server, deps);
   registerPrompts(server);
 
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -108,6 +110,8 @@ describe('discovery', () => {
       'get_job_sources',
       'update_job_sources',
       'get_statistics',
+      'save_cover_letter',
+      'get_cover_letter',
     ]) {
       expect(names).toContain(name);
     }
@@ -124,6 +128,69 @@ describe('discovery', () => {
     const message = rendered.messages[0]!.content as { type: string; text: string };
     expect(message.text).toContain('Unfortunately we have decided to move on.');
     expect(message.text).toContain('change_application_status');
+  });
+});
+
+describe('cover letters', () => {
+  async function saveOpening(jobTitle = 'Backend Engineer'): Promise<string> {
+    const { body } = await call('create_opening', { companyName: 'Acme', jobTitle, notes: POSTING });
+    return body.id as string;
+  }
+
+  it('saves a letter for an opening and reads it back', async () => {
+    const id = await saveOpening();
+    const saved = await call('save_cover_letter', { targetType: 'opening', id, body: 'Dear Acme,\n\nHire me.' });
+    expect(saved.isError).toBe(false);
+    expect(saved.body).toMatchObject({ saved: true, coverLetter: { body: 'Dear Acme,\n\nHire me.' } });
+
+    const read = await call('get_cover_letter', { targetType: 'opening', id });
+    expect(read.body.coverLetter.body).toBe('Dear Acme,\n\nHire me.');
+  });
+
+  it('answers null before a letter exists and an error for a missing opening', async () => {
+    const id = await saveOpening();
+    expect((await call('get_cover_letter', { targetType: 'opening', id })).body).toEqual({ coverLetter: null });
+    expect((await call('get_cover_letter', { targetType: 'opening', id: 'missing' })).isError).toBe(true);
+    expect((await call('save_cover_letter', { targetType: 'opening', id: 'missing', body: 'Hi' })).isError).toBe(true);
+  });
+
+  it('shows which openings have a letter, and the letter itself on get_opening', async () => {
+    const withLetter = await saveOpening('Backend Engineer');
+    const without = await saveOpening('Platform Engineer');
+    await call('save_cover_letter', { targetType: 'opening', id: withLetter, body: 'Ready to send' });
+
+    const { body: rows } = await call('list_openings');
+    const flags = Object.fromEntries(rows.map((row: { id: string; hasCoverLetter: boolean }) => [row.id, row.hasCoverLetter]));
+    expect(flags).toEqual({ [withLetter]: true, [without]: false });
+
+    expect((await call('get_opening', { id: withLetter })).body.coverLetter.body).toBe('Ready to send');
+    expect((await call('get_opening', { id: without })).body.coverLetter).toBeNull();
+  });
+
+  it('moves the letter to the application on convert', async () => {
+    const id = await saveOpening();
+    await call('save_cover_letter', { targetType: 'opening', id, body: 'What I sent' });
+    const { body: application } = await call('convert_opening_to_application', { id, patch: {} });
+
+    expect((await call('get_application', { id: application.id })).body.coverLetter.body).toBe('What I sent');
+    expect((await call('get_cover_letter', { targetType: 'opening', id })).body.coverLetter).toBeNull();
+  });
+
+  it('renders the batch prompt with its limit and fit floor', async () => {
+    const rendered = await client.getPrompt({ name: 'write_cover_letters', arguments: { limit: '3', minFit: '60' } });
+    const message = rendered.messages[0]!.content as { type: string; text: string };
+    expect(message.text).toContain('at most 3');
+    expect(message.text).toContain('minFit set to 60');
+    expect(message.text).toContain('save_cover_letter');
+    expect(message.text).toContain('get_profile');
+  });
+
+  it('points prepare_application at the profile and the letter tools', async () => {
+    const rendered = await client.getPrompt({ name: 'prepare_application', arguments: { id: 'abc' } });
+    const message = rendered.messages[0]!.content as { type: string; text: string };
+    expect(message.text).toContain('get_profile');
+    expect(message.text).toContain('save_cover_letter');
+    expect(message.text).not.toContain('create_note');
   });
 });
 

@@ -18,6 +18,7 @@ import {
   RELATIONSHIPS,
   TAG_SCOPES,
   LINK_TARGETS,
+  COVER_LETTER_TARGETS,
 } from './types.js';
 import { STATISTICS_GRANULARITIES } from './statistics.js';
 import { dedupeLocationTiers, duplicatePlace } from './locations.js';
@@ -406,6 +407,13 @@ export const patchJobOpeningSchema = z
     archived: z.boolean().optional(),
   })
   .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update' });
+
+/** Writing or replacing the cover letter of an opening or an application. */
+export const coverLetterTargetSchema = z.enum(COVER_LETTER_TARGETS);
+
+export const saveCoverLetterSchema = z.object({
+  body: z.string().trim().min(1, 'A cover letter cannot be empty').max(20000),
+});
 
 /** Converting a saved opening into a real application — only what a draft cannot supply. */
 export const convertJobOpeningSchema = z.object({

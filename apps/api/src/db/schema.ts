@@ -226,7 +226,23 @@ export const fitScoreSchema = defineSchema({
   ...timestampFields,
 });
 
+/**
+ * A cover letter for an opening or an application, polymorphic like `contact_links`. A table
+ * of its own rather than a column on `job_openings`: `ensureTable` never alters a table that
+ * already exists, so a new column would never reach a database created before it. One letter
+ * per target, which the service enforces; converting an opening re-targets its letter to the
+ * application it became.
+ */
+export const coverLetterSchema = defineSchema({
+  id: { type: 'string', primaryKey: true },
+  targetType: { type: 'string', column: 'target_type' },
+  targetId: { type: 'string', column: 'target_id' },
+  body: { type: 'string' },
+  ...timestampFields,
+});
+
 export type CompanyRow = Infer<typeof companySchema>;
+export type CoverLetterRow = Infer<typeof coverLetterSchema>;
 export type AppSettingRow = Infer<typeof appSettingSchema>;
 export type ContactRow = Infer<typeof contactSchema>;
 export type InteractionRow = Infer<typeof interactionSchema>;

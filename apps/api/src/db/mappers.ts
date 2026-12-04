@@ -13,6 +13,7 @@ import {
   CHANNELS,
   CONTACT_LINK_TARGETS,
   CONTACT_ROLES,
+  COVER_LETTER_TARGETS,
   DIRECTIONS,
   NOTE_TARGETS,
   RELATIONSHIPS,
@@ -25,6 +26,7 @@ import {
   type Contact,
   type ContactLinkTarget,
   type ContactRole,
+  type CoverLetter,
   type Direction,
   type Interaction,
   type JobApplication,
@@ -42,6 +44,7 @@ import type {
   ApplicationRow,
   CompanyRow,
   ContactRow,
+  CoverLetterRow,
   InteractionRow,
   JobOpeningRow,
   NoteRow,
@@ -129,6 +132,17 @@ export function toNote(row: NoteRow): Note {
     targetType: toNoteTarget(row.targetType),
     targetId: row.targetId,
     pinned: row.pinned,
+    createdAt: iso(row.createdAt),
+    updatedAt: iso(row.updatedAt),
+  };
+}
+
+export function toCoverLetter(row: CoverLetterRow): CoverLetter {
+  return {
+    id: row.id,
+    targetType: oneOf(COVER_LETTER_TARGETS, row.targetType, 'opening'),
+    targetId: row.targetId,
+    body: row.body,
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
   };

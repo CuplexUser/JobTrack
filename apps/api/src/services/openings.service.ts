@@ -7,7 +7,7 @@
  * the bridge back: it builds the same `CreateApplicationData` the New Application form
  * would and hands it to `createApplication`, so a converted opening is validated and stored
  * exactly like one entered by hand — company resolution, the opening status event, the
- * linked note, all included.
+ * linked note, all included. A cover letter written for the opening moves to the application.
  */
 
 import type { TxContext } from 'repolayer';
@@ -32,6 +32,7 @@ import { hydrateApplications, missingCompany } from '../db/hydrate.js';
 import { findCompanyByName, resolveCompany } from './companies.service.js';
 import { createApplication, type CreateApplicationData } from './applications.service.js';
 import { detachTarget } from './contacts.service.js';
+import { retargetCoverLetter } from './cover-letters.service.js';
 
 async function hydrateOpening(repos: Repos, row: JobOpeningRow): Promise<JobOpeningView> {
   const companyRow = await repos.companies.findById(row.companyId);
@@ -292,6 +293,7 @@ export async function deleteOpening(repos: Repos, id: string): Promise<boolean> 
   await repos.jobOpenings.withTransaction(async (_tx, ctx: TxContext) => {
     const scoped = scopedRepos(repos, ctx);
     await detachTarget(scoped, 'opening', id);
+    await scoped.coverLetters.deleteMany({ where: { targetType: 'opening', targetId: id } });
     const fitScore = await scoped.fitScores.findOne({ where: { openingId: id } });
     if (fitScore) await scoped.fitScores.delete(fitScore.id);
     await scoped.jobOpenings.delete(id);
@@ -343,6 +345,12 @@ export async function convertOpening(
     archived: true,
     convertedApplicationId: created.id,
   } as never);
+  // The letter written for the opening is the one sent with the application.
+  await retargetCoverLetter(
+    repos,
+    { targetType: 'opening', targetId: id },
+    { targetType: 'application', targetId: created.id },
+  );
 
   return created;
 }

@@ -29,7 +29,7 @@ export function FitBadge({ fit }: { fit: FitResult | null }) {
           ) : (
             <MinusCircleOutlined />
           )}
-          <span>{t(reason.i18nKey, reason.i18nParams)}</span>
+          <span>{t(reason.i18nKey, reason.i18nParams ?? {})}</span>
         </Space>
       ))}
       {!fit.semanticUsed && (

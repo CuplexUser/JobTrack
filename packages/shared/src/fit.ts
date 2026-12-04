@@ -312,3 +312,12 @@ function capitalize(value: string): string {
 export interface RankedOpening extends JobOpeningView {
   fit: FitResult | null;
 }
+
+/**
+ * A row of the openings list. `hasCoverLetter` is added after fit is computed rather than
+ * carried on `JobOpeningView`: the fit fingerprint hashes the whole opening, and saving a
+ * letter must not make every stored score look stale.
+ */
+export interface OpeningListItem extends RankedOpening {
+  hasCoverLetter: boolean;
+}

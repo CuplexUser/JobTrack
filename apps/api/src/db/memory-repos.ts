@@ -22,6 +22,7 @@ import {
   companySchema,
   contactLinkSchema,
   contactSchema,
+  coverLetterSchema,
   fitScoreSchema,
   interactionSchema,
   jobOpeningSchema,
@@ -57,6 +58,7 @@ export function createMemoryRepos(): RepoBundle {
     interactions: new MemoryRepo({ ...common, table: 'interactions', schema: interactionSchema }),
     contactLinks: new MemoryRepo({ ...common, table: 'contact_links', schema: contactLinkSchema }),
     appSettings: new MemoryRepo({ ...common, table: 'app_settings', schema: appSettingSchema }),
+    coverLetters: new MemoryRepo({ ...common, table: 'cover_letters', schema: coverLetterSchema }),
   } as unknown as RepoBundle;
 
   return { ...repos, close: async () => {} };

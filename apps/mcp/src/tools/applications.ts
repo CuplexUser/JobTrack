@@ -25,6 +25,7 @@ import {
   patchApplication,
 } from '@jobtrack/api/services/applications';
 import { checkDuplicates, findDuplicateGroups } from '@jobtrack/api/services/duplicates';
+import { getCoverLetter } from '@jobtrack/api/services/cover-letters';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { errorResult, jsonResult } from '../helpers.js';
 import { applicationSummary, contactSummary } from '../views.js';
@@ -55,12 +56,18 @@ export function registerApplicationTools(server: McpServer, deps: Deps): void {
   server.registerTool(
     'get_application',
     {
-      description: 'Get one application by id, including its status history and notes.',
+      description:
+        'Get one application by id, including its status history, notes, and `coverLetter` (`body`, `updatedAt`, or null when none was saved).',
       inputSchema: idOnly,
     },
     async ({ id }) => {
       const application = await getApplication(repos, id);
-      return application ? jsonResult(application) : errorResult(`No application with id ${id}`);
+      if (!application) return errorResult(`No application with id ${id}`);
+      const letter = await getCoverLetter(repos, 'application', id);
+      return jsonResult({
+        ...application,
+        coverLetter: letter ? { body: letter.body, updatedAt: letter.updatedAt } : null,
+      });
     },
   );
 

@@ -3,6 +3,7 @@ import type { RepoBundle } from '../src/db/repos.js';
 import { createApplication } from '../src/services/applications.service.js';
 import { createNote } from '../src/services/notes.service.js';
 import { createOpening } from '../src/services/openings.service.js';
+import { saveCoverLetter } from '../src/services/cover-letters.service.js';
 import {
   BACKUP_FORMAT,
   BACKUP_VERSION,
@@ -43,6 +44,7 @@ async function seed() {
     pinned: true,
   });
   const opening = await createOpening(repos, openingInput({ companyName: 'Tink', jobTitle: 'Staff Engineer' }));
+  await saveCoverLetter(repos, 'opening', opening.id, 'Dear Tink, I would like to join.');
   return { app1, app2, note, opening };
 }
 
@@ -85,6 +87,23 @@ describe('createSnapshot / restoreSnapshot', () => {
 
     const restoredOpening = await repos.jobOpenings.findById(opening.id);
     expect(restoredOpening?.jobTitle).toBe('Staff Engineer');
+
+    // The cover letter comes back still pointing at its opening.
+    const letters = await repos.coverLetters.findMany({});
+    expect(letters).toHaveLength(1);
+    expect(letters[0]).toMatchObject({ targetType: 'opening', targetId: opening.id });
+  });
+
+  it('restores a backup made before cover letters existed', async () => {
+    await seed();
+    const snapshot = await createSnapshot(repos);
+    const { coverLetters: _dropped, ...olderTables } = snapshot.tables;
+    const older = validateSnapshot({ ...snapshot, tables: olderTables });
+
+    const result = await restoreSnapshot(repos, search, older);
+    expect(result.counts.coverLetters).toBe(0);
+    expect(await repos.coverLetters.count()).toBe(0);
+    expect(await repos.jobOpenings.count()).toBe(1);
   });
 
   it('resets createdAt/updatedAt to the restore time — a documented repolayer limitation, not a bug', async () => {

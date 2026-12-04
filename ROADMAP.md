@@ -234,3 +234,16 @@ route only JobTrack's own pages can call. See [`docs/capture.md`](docs/capture.m
 Worth doing next:
 
 - A Chromium store listing, once there is an account to publish from (see item 3).
+
+## 15. Cover letters ready before you apply — ✅ done
+
+A saved opening already holds the posting, and the profile holds the CV, so Claude can write
+the cover letter long before the user sits down to apply. `save_cover_letter` and
+`get_cover_letter` keep one letter per opening (in a `cover_letters` table of its own, since
+`ensureTable` never adds a column to an existing table), and `write_cover_letters` drafts one
+for every opening that lacks one, best fit first. `prepare_application` now reads the profile
+instead of asking for a CV, and saves its letter the same way.
+
+Openings got a page of their own, `/openings/:id`, with the posting and the letter side by
+side and a Copy button. The list marks which openings have a letter. Converting moves the
+letter to the application, where the application page shows it.

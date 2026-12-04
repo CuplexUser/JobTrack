@@ -20,6 +20,7 @@ import { exportRoutes } from './routes/export.routes.js';
 import { importRoutes } from './routes/import.routes.js';
 import { dashboardRoutes } from './routes/dashboard.routes.js';
 import { openingRoutes } from './routes/openings.routes.js';
+import { coverLetterRoutes } from './routes/cover-letters.routes.js';
 import { contactRoutes } from './routes/contacts.routes.js';
 import { settingsRoutes } from './routes/settings.routes.js';
 import { ingestRoutes } from './routes/ingest.routes.js';
@@ -84,6 +85,7 @@ export async function buildApp(deps: Deps, options: BuildAppOptions = {}): Promi
   await app.register(async (instance) => importRoutes(instance, deps));
   await app.register(async (instance) => dashboardRoutes(instance, deps));
   await app.register(async (instance) => openingRoutes(instance, deps));
+  await app.register(async (instance) => coverLetterRoutes(instance, deps));
   await app.register(async (instance) => contactRoutes(instance, deps));
   await app.register(async (instance) => settingsRoutes(instance, deps));
   await app.register(async (instance) => ingestRoutes(instance, deps));

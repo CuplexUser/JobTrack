@@ -27,6 +27,7 @@ import type {
   CompanyRow,
   ContactLinkRow,
   ContactRow,
+  CoverLetterRow,
   InteractionRow,
   JobOpeningRow,
   NoteRow,
@@ -52,6 +53,7 @@ export const BACKUP_TABLES = [
   'interactions',
   'contactLinks',
   'appSettings',
+  'coverLetters',
 ] as const;
 
 export type BackupTable = (typeof BACKUP_TABLES)[number];
@@ -63,7 +65,13 @@ export type BackupTable = (typeof BACKUP_TABLES)[number];
  * older build reading a newer backup ignores tables it does not know, which is the same
  * forgiveness in the other direction.
  */
-const TABLES_ADDED_LATER: readonly BackupTable[] = ['contacts', 'interactions', 'contactLinks', 'appSettings'];
+const TABLES_ADDED_LATER: readonly BackupTable[] = [
+  'contacts',
+  'interactions',
+  'contactLinks',
+  'appSettings',
+  'coverLetters',
+];
 
 interface BackupRowTypes {
   companies: CompanyRow;
@@ -77,6 +85,7 @@ interface BackupRowTypes {
   interactions: InteractionRow;
   contactLinks: ContactLinkRow;
   appSettings: AppSettingRow;
+  coverLetters: CoverLetterRow;
 }
 
 export interface BackupSnapshot {
@@ -99,6 +108,7 @@ const DATE_FIELDS: { [K in BackupTable]: (keyof BackupRowTypes[K])[] } = {
   interactions: ['occurredOn', 'createdAt', 'updatedAt'],
   contactLinks: ['createdAt', 'updatedAt'],
   appSettings: ['createdAt', 'updatedAt'],
+  coverLetters: ['createdAt', 'updatedAt'],
 };
 
 export async function createSnapshot(repos: Repos): Promise<BackupSnapshot> {
@@ -114,6 +124,7 @@ export async function createSnapshot(repos: Repos): Promise<BackupSnapshot> {
     interactions,
     contactLinks,
     appSettings,
+    coverLetters,
   ] = await Promise.all([
     repos.companies.findMany({}),
     repos.applications.findMany({}),
@@ -126,6 +137,7 @@ export async function createSnapshot(repos: Repos): Promise<BackupSnapshot> {
     repos.interactions.findMany({}),
     repos.contactLinks.findMany({}),
     repos.appSettings.findMany({}),
+    repos.coverLetters.findMany({}),
   ]);
 
   return {
@@ -144,6 +156,7 @@ export async function createSnapshot(repos: Repos): Promise<BackupSnapshot> {
       interactions,
       contactLinks,
       appSettings,
+      coverLetters,
     },
   };
 }

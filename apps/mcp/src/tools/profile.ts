@@ -10,6 +10,7 @@ import { fitWeightsPatchSchema, MAX_POSTINGS_TO_SCORE, profilePatchSchema, score
 import type { Deps } from '@jobtrack/api/deps';
 import { getFitWeights, getProfile, updateFitWeights, updateProfile } from '@jobtrack/api/services/settings';
 import { rankOpenings, rankPostings } from '@jobtrack/api/services/fit';
+import { withCoverLetterFlags } from '@jobtrack/api/services/cover-letters';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { jsonResult } from '../helpers.js';
 import { fitSummary, openingSummary } from '../views.js';
@@ -71,7 +72,7 @@ export function registerProfileTools(server: McpServer, deps: Deps): void {
       const ranked = await rankOpenings(repos, search, { sort: 'fit', ...(minFit !== undefined ? { minFit } : {}) });
       return jsonResult({
         hasProfile: ranked.some((opening) => opening.fit !== null),
-        openings: ranked.slice(0, limit).map(openingSummary),
+        openings: (await withCoverLetterFlags(repos, ranked.slice(0, limit))).map(openingSummary),
       });
     },
   );

@@ -30,6 +30,9 @@ import type {
   Note,
   Profile,
   RankedOpening,
+  OpeningListItem,
+  CoverLetter,
+  CoverLetterTarget,
   Rules,
   BackupConfigPatch,
   BackupEncryption,
@@ -408,6 +411,11 @@ async function backupRequest<T>(file: File, mode: 'preview' | 'commit', secrets:
   return body as T;
 }
 
+/** Where an opening's or an application's cover letter lives: under its own path. */
+function coverLetterPath(targetType: CoverLetterTarget, id: string): string {
+  return `/api/${targetType === 'opening' ? 'openings' : 'applications'}/${encodeURIComponent(id)}/cover-letter`;
+}
+
 /**
  * The real, `fetch`-backed implementation. In demo builds (`VITE_DEMO=true`) `./index.js`
  * swaps this out for `demo-client.js`'s in-browser implementation instead — see that file
@@ -549,7 +557,7 @@ export const httpApi = {
     importRequest<ImportCommitResponse>(file, format, 'commit'),
 
   listOpenings: (params: Record<string, unknown> = {}) =>
-    request<{ openings: RankedOpening[] }>(`/api/openings${toQuery(params)}`),
+    request<{ openings: OpeningListItem[] }>(`/api/openings${toQuery(params)}`),
 
   getProfile: () => request<Profile>('/api/profile'),
 
@@ -597,7 +605,20 @@ export const httpApi = {
 
   runAutoGhost: () => request<AutoGhostResponse>('/api/rules/auto-ghost/run', { method: 'POST' }),
 
-  getOpening: (id: string) => request<JobOpeningView>(`/api/openings/${id}`),
+  getOpening: (id: string) => request<RankedOpening>(`/api/openings/${id}`),
+
+  /** `coverLetter` is null when none has been written; a 404 means the opening or application is gone. */
+  getCoverLetter: (targetType: CoverLetterTarget, id: string) =>
+    request<{ coverLetter: CoverLetter | null }>(coverLetterPath(targetType, id)),
+
+  saveCoverLetter: (targetType: CoverLetterTarget, id: string, body: string) =>
+    request<{ coverLetter: CoverLetter }>(coverLetterPath(targetType, id), {
+      method: 'PUT',
+      body: JSON.stringify({ body }),
+    }),
+
+  deleteCoverLetter: (targetType: CoverLetterTarget, id: string) =>
+    request<void>(coverLetterPath(targetType, id), { method: 'DELETE' }),
 
   createOpening: (body: unknown) =>
     request<JobOpeningView>('/api/openings', { method: 'POST', body: JSON.stringify(body) }),

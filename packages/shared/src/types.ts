@@ -251,6 +251,24 @@ export interface JobOpeningView extends JobOpening {
   company: Company;
 }
 
+/** What a cover letter can belong to: an opening until it is converted, then its application. */
+export const COVER_LETTER_TARGETS = ['opening', 'application'] as const;
+export type CoverLetterTarget = (typeof COVER_LETTER_TARGETS)[number];
+
+/**
+ * A cover letter, ready to paste into an application form. One per opening or application:
+ * converting an opening moves its letter to the new application, so what was sent stays on
+ * the record.
+ */
+export interface CoverLetter {
+  id: string;
+  targetType: CoverLetterTarget;
+  targetId: string;
+  body: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 // ---------------------------------------------------------------- networking
 
 /** How the user knows someone. `connection` is the default for an imported LinkedIn contact. */

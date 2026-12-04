@@ -20,6 +20,7 @@
   "table.interactions": "Interactions",
   "table.contactLinks": "People links",
   "table.appSettings": "Settings",
+  "table.coverLetters": "Cover letters",
 
   "database.title": "Database",
   "database.envNote": "Connection settings live in <code>.env</code> and are never shown or editable here.",

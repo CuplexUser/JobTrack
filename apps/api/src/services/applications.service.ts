@@ -547,6 +547,7 @@ export async function deleteApplication(repos: Repos, id: string): Promise<boole
     const scoped = scopedRepos(repos, ctx);
     await scoped.tagLinks.deleteMany({ where: { targetType: 'application', targetId: id } });
     await scoped.notes.deleteMany({ where: { targetType: 'application', targetId: id } });
+    await scoped.coverLetters.deleteMany({ where: { targetType: 'application', targetId: id } });
     await scoped.statusEvents.deleteMany({ where: { applicationId: id } });
     await scoped.searchVectors.deleteMany({ where: { targetType: 'application', targetId: id } });
     await detachTarget(scoped, 'application', id);

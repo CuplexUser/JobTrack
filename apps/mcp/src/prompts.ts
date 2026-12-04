@@ -23,6 +23,7 @@ export const PROMPT_NAMES = [
   'find_openings',
   'log_email_update',
   'prepare_application',
+  'write_cover_letters',
   'interview_prep',
   'draft_outreach',
 ] as const;
@@ -105,17 +106,48 @@ ${email}
     'prepare_application',
     {
       title: 'Prepare an application',
-      description: 'Gather everything known about a saved opening or application and draft a tailored cover letter.',
+      description:
+        'Gather everything known about a saved opening or application and write a tailored cover letter, saved so it is ready when you apply.',
       argsSchema: { id: z.string().describe('The id of a saved opening or an application') },
     },
     ({ id }) =>
       userPrompt(`Help me prepare a job application with JobTrack. The id is ${id}.
 
-1. Call get_opening with that id; if there is no such opening, call get_application instead.
-2. Call get_company for the employer, to see my history there and any notes I have kept. Call list_notes with that company as the target for anything else.
+1. Call get_opening with that id; if there is no such opening, call get_application instead. The posting text is in the opening's notes. Note whether it already has a coverLetter.
+2. Call get_profile: its summary is my CV and the experience I want to draw on. Call get_company for the employer, to see my history there and any notes I have kept.
 3. Summarize the role: what they are asking for, the must-haves versus nice-to-haves, and anything in my history with this company that I should keep in mind.
-4. Ask me for anything you need that JobTrack does not have (my CV or the experience I want to highlight), then draft a tailored cover letter. Keep it specific to the posting and under 350 words.
-5. When I am happy with it, save it with create_note (title "Cover letter: <job title>") attached to the application, or to the company if this is still an opening. If it is an opening and I say I have applied, call convert_opening_to_application first and attach the note to the new application.`),
+4. If the profile summary is empty, ask me for my CV or the experience I want to highlight before going on. Then draft a tailored cover letter, in the language the posting is written in. Keep it specific to the posting, plain text with blank lines between paragraphs, and under 350 words.
+5. When I am happy with it, save it with save_cover_letter (targetType 'opening' or 'application', whichever the id is). If a letter is already saved, show me what will be replaced and only save once I agree.
+6. If it is an opening and I say I have applied, call convert_opening_to_application; the letter moves to the new application by itself.`),
+  );
+
+  server.registerPrompt(
+    'write_cover_letters',
+    {
+      title: 'Write cover letters for saved openings',
+      description:
+        'Draft and save a cover letter for each saved opening that does not have one yet, best fit first, so they are ready when you apply.',
+      argsSchema: {
+        limit: z.string().optional().describe('How many openings to write for at most (default 10)'),
+        minFit: z.string().optional().describe('Skip openings whose fit score is below this (0 to 100)'),
+      },
+    },
+    ({ limit, minFit }) => {
+      const max = Number.parseInt(limit ?? '', 10);
+      const count = Number.isFinite(max) && max > 0 ? max : 10;
+      const floor = Number.parseInt(minFit ?? '', 10);
+      const fitFilter = Number.isFinite(floor) ? `, with minFit set to ${floor}` : '';
+      return userPrompt(`Write cover letters for my saved job openings in JobTrack, so each one is ready when I apply.
+
+1. Call get_profile. Its summary is my CV and the experience to draw on. If the summary is empty, stop and ask me for my CV (or suggest I fill in the profile in JobTrack's Settings) before writing anything.
+2. Call list_openings with sort set to 'fit'${fitFilter}. Keep only the openings with hasCoverLetter false, and take at most ${count} of them, best fit first.
+3. For each of those openings, one at a time:
+   - call get_opening for the full posting (it is in notes);
+   - write a cover letter tailored to that posting, in the language the posting is written in: specific about why my experience fits what they ask for, plain text with blank lines between paragraphs, under 350 words, no placeholders I would have to fill in;
+   - save it with save_cover_letter (targetType 'opening').
+   If a posting is too thin to write a real letter for, skip it and say so rather than writing a generic one.
+4. Finish with a short list: each opening (company and title) you wrote a letter for, the ones you skipped and why, and how many openings still have no letter. Remind me that the letters are on each opening's page in JobTrack, ready to copy and edit.`);
+    },
   );
 
   server.registerPrompt(

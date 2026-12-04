@@ -20,6 +20,7 @@ import {
 } from '@jobtrack/api/services/openings';
 import { fitOpening, rankOpenings } from '@jobtrack/api/services/fit';
 import { assertNewPosting } from '@jobtrack/api/services/ingest';
+import { getCoverLetter, withCoverLetterFlags } from '@jobtrack/api/services/cover-letters';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { duplicateRefusal, errorResult, jsonResult } from '../helpers.js';
 import { fitSummary, openingSummary } from '../views.js';
@@ -39,21 +40,28 @@ export function registerOpeningTools(server: McpServer, deps: Deps): void {
     'list_openings',
     {
       description:
-        "List saved job openings: opportunities found but not yet applied to, newest first. Excludes converted/dismissed openings unless includeArchived is set. Filter with `q` (words that must all appear in the title, company, location or notes), `location` (any of several, case- and accent-insensitive contains) and `source`. When the user has a profile, each row carries `fit` (0 to 100, with the reasons that raised or lowered it); `sort: 'fit'` ranks by it and `minFit` drops weak matches. Notes come back cut to a preview; call get_opening for one in full.",
+        "List saved job openings: opportunities found but not yet applied to, newest first. Excludes converted/dismissed openings unless includeArchived is set. Filter with `q` (words that must all appear in the title, company, location or notes), `location` (any of several, case- and accent-insensitive contains) and `source`. When the user has a profile, each row carries `fit` (0 to 100, with the reasons that raised or lowered it); `sort: 'fit'` ranks by it and `minFit` drops weak matches. Notes come back cut to a preview; call get_opening for one in full. Each row says `hasCoverLetter`, so the ones still needing a letter are easy to find.",
       inputSchema: openingFilterSchema,
     },
-    async (filter) => jsonResult((await rankOpenings(repos, search, filter)).map(openingSummary)),
+    async (filter) =>
+      jsonResult((await withCoverLetterFlags(repos, await rankOpenings(repos, search, filter))).map(openingSummary)),
   );
 
   server.registerTool(
     'get_opening',
     {
-      description: "Get one saved job opening by id, in full. Carries `fit` (0 to 100, with reasons) when the user has a profile.",
+      description:
+        "Get one saved job opening by id, in full: the posting text is in `notes`. Carries `fit` (0 to 100, with reasons) when the user has a profile, and `coverLetter` (`body`, `updatedAt`) once one has been saved, null before.",
       inputSchema: idOnly,
     },
     async ({ id }) => {
       const opening = await getOpening(repos, id);
-      return opening ? jsonResult(await withFit(opening)) : errorResult(`No opening with id ${id}`);
+      if (!opening) return errorResult(`No opening with id ${id}`);
+      const letter = await getCoverLetter(repos, 'opening', id);
+      return jsonResult({
+        ...(await withFit(opening)),
+        coverLetter: letter ? { body: letter.body, updatedAt: letter.updatedAt } : null,
+      });
     },
   );
 
@@ -94,7 +102,7 @@ export function registerOpeningTools(server: McpServer, deps: Deps): void {
     'convert_opening_to_application',
     {
       description:
-        "Turn a saved opening into a real, tracked application once you're ready to apply. The opening is kept (marked archived) rather than deleted, so its history is not lost.",
+        "Turn a saved opening into a real, tracked application once you're ready to apply. The opening is kept (marked archived) rather than deleted, so its history is not lost. Its cover letter, if any, moves to the new application.",
       inputSchema: z.object({ id: z.string().min(1), patch: convertJobOpeningSchema }),
     },
     async ({ id, patch }) => {

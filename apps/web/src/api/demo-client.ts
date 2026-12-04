@@ -34,6 +34,7 @@ import {
   contactFilterSchema,
   contactLinkTargetSchema,
   convertJobOpeningSchema,
+  saveCoverLetterSchema,
   createContactSchema,
   createInteractionSchema,
   createApplicationSchema,
@@ -95,6 +96,12 @@ import { listTags } from '@jobtrack/api/services/tags';
 import { getDashboard } from '@jobtrack/api/services/dashboard';
 import { getStatistics } from '@jobtrack/api/services/statistics';
 import { fitOpening, rankOpenings } from '@jobtrack/api/services/fit';
+import {
+  deleteCoverLetter,
+  findCoverLetter,
+  saveCoverLetter,
+  withCoverLetterFlags,
+} from '@jobtrack/api/services/cover-letters';
 import {
   addKnownLocation,
   getExportProfile,
@@ -749,7 +756,7 @@ export const demoApi: typeof httpApi = {
       const { repos, search } = await getState();
       const { archived, ...query } = params;
       const filter = openingFilterSchema.parse({ includeArchived: archived, ...query });
-      return { openings: await rankOpenings(repos, search, filter) };
+      return { openings: await withCoverLetterFlags(repos, await rankOpenings(repos, search, filter)) };
     }),
 
   getProfile: () =>
@@ -888,6 +895,31 @@ export const demoApi: typeof httpApi = {
       const opening = await getOpening(repos, id);
       if (!opening) throw notFound('No such opening');
       return fitOpening(repos, search, opening);
+    }),
+
+  getCoverLetter: (targetType, id) =>
+    guarded(async () => {
+      const { repos } = await getState();
+      const { found, coverLetter } = await findCoverLetter(repos, targetType, id);
+      if (!found) throw notFound(targetType === 'opening' ? 'No such opening' : 'No such application');
+      return { coverLetter };
+    }),
+
+  saveCoverLetter: (targetType, id, body) =>
+    guarded(async () => {
+      const { repos } = await getState();
+      const input = saveCoverLetterSchema.parse({ body });
+      const coverLetter = await saveCoverLetter(repos, targetType, id, input.body);
+      if (!coverLetter) throw notFound(targetType === 'opening' ? 'No such opening' : 'No such application');
+      await persist(repos);
+      return { coverLetter };
+    }),
+
+  deleteCoverLetter: (targetType, id) =>
+    guarded(async () => {
+      const { repos } = await getState();
+      await deleteCoverLetter(repos, targetType, id);
+      await persist(repos);
     }),
 
   createOpening: (body) =>

@@ -19,6 +19,7 @@ import type {
   CompanyRow,
   ContactLinkRow,
   ContactRow,
+  CoverLetterRow,
   FitScoreRow,
   InteractionRow,
   JobOpeningRow,
@@ -43,6 +44,7 @@ export interface Repos {
   interactions: Repo<InteractionRow>;
   contactLinks: Repo<ContactLinkRow>;
   appSettings: Repo<AppSettingRow>;
+  coverLetters: Repo<CoverLetterRow>;
 }
 
 export interface RepoBundle extends Repos {
@@ -74,5 +76,6 @@ export function scopedRepos(repos: Repos, ctx: TxContext | undefined): Repos {
     interactions: repos.interactions.with(ctx),
     contactLinks: repos.contactLinks.with(ctx),
     appSettings: repos.appSettings.with(ctx),
+    coverLetters: repos.coverLetters.with(ctx),
   };
 }

@@ -17,6 +17,7 @@ import {
   companySchema,
   contactLinkSchema,
   contactSchema,
+  coverLetterSchema,
   fitScoreSchema,
   interactionSchema,
   jobOpeningSchema,
@@ -30,6 +31,7 @@ import {
   type CompanyRow,
   type ContactLinkRow,
   type ContactRow,
+  type CoverLetterRow,
   type FitScoreRow,
   type InteractionRow,
   type JobOpeningRow,
@@ -90,6 +92,7 @@ export async function createRepos(config: Config): Promise<RepoBundle> {
   const interactions = await createRepo<InteractionRow>({ ...common, table: 'interactions', schema: interactionSchema });
   const contactLinks = await createRepo<ContactLinkRow>({ ...common, table: 'contact_links', schema: contactLinkSchema });
   const appSettings = await createRepo<AppSettingRow>({ ...common, table: 'app_settings', schema: appSettingSchema });
+  const coverLetters = await createRepo<CoverLetterRow>({ ...common, table: 'cover_letters', schema: coverLetterSchema });
 
   return {
     companies,
@@ -105,6 +108,7 @@ export async function createRepos(config: Config): Promise<RepoBundle> {
     interactions,
     contactLinks,
     appSettings,
+    coverLetters,
     async close() {
       // Closing every repo is correct even when they share a pool: repolayer closes a pool
       // it created once, and leaves one that was passed in alone.
@@ -122,6 +126,7 @@ export async function createRepos(config: Config): Promise<RepoBundle> {
         interactions.close(),
         contactLinks.close(),
         appSettings.close(),
+        coverLetters.close(),
       ]);
     },
   };

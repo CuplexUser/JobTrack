@@ -44,6 +44,9 @@ const CompaniesPage = lazy(() => import('./pages/CompaniesPage.js').then((m) => 
 const CompanyDetailPage = lazy(() => import('./pages/CompanyDetailPage.js').then((m) => ({ default: m.CompanyDetailPage })));
 const NotesPage = lazy(() => import('./pages/NotesPage.js').then((m) => ({ default: m.NotesPage })));
 const OpeningsPage = lazy(() => import('./pages/OpeningsPage.js').then((m) => ({ default: m.OpeningsPage })));
+const OpeningDetailPage = lazy(() =>
+  import('./pages/OpeningDetailPage.js').then((m) => ({ default: m.OpeningDetailPage })),
+);
 const ContactsPage = lazy(() => import('./pages/ContactsPage.js').then((m) => ({ default: m.ContactsPage })));
 const ContactDetailPage = lazy(() => import('./pages/ContactDetailPage.js').then((m) => ({ default: m.ContactDetailPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage.js').then((m) => ({ default: m.SettingsPage })));
@@ -198,6 +201,7 @@ export function App() {
                 <Route path="/applications/duplicates" element={<DuplicatesPage />} />
                 <Route path="/applications/:id" element={<ApplicationDetailPage />} />
                 <Route path="/openings" element={<OpeningsPage />} />
+                <Route path="/openings/:id" element={<OpeningDetailPage />} />
                 <Route path="/companies" element={<CompaniesPage />} />
                 <Route path="/companies/:id" element={<CompanyDetailPage />} />
                 <Route path="/people" element={<RememberParams spec={CONTACTS_PARAMS}><ContactsPage /></RememberParams>} />

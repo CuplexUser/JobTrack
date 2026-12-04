@@ -8,6 +8,9 @@
  * The Active/Archived switch surfaces openings that have been archived — either converted
  * into an application, or archived by hand (from here or the MCP tools). Archived openings
  * can be restored or deleted for good.
+ *
+ * A row opens the opening's own page, where its cover letter is kept ready to copy; the
+ * letter column shows at a glance which openings already have one.
  */
 
 import { useMemo, useState } from 'react';
@@ -16,12 +19,9 @@ import {
   App as AntApp,
   Button,
   Card,
-  DatePicker,
   Empty,
   Flex,
-  Form,
   Input,
-  Modal,
   Popconfirm,
   Segmented,
   Select,
@@ -30,9 +30,11 @@ import {
   Tag,
   Tooltip,
   Typography,
+  theme,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
+  FileTextOutlined,
   ImportOutlined,
   LinkOutlined,
   PlusOutlined,
@@ -40,42 +42,27 @@ import {
   SearchOutlined,
   SwapOutlined,
 } from '@ant-design/icons';
-import dayjs, { type Dayjs } from 'dayjs';
 import { Trans, useTranslation } from 'react-i18next';
 import {
-  APPLICATION_STATUSES,
   WORK_MODE_LABELS,
   locationKey,
   matchesAnyLocation,
   normalizeText,
-  type RankedOpening,
+  type OpeningListItem,
   type PostingDraft,
 } from '@jobtrack/shared';
-import {
-  useConvertOpening,
-  useDeleteOpening,
-  useOpenings,
-  useTags,
-  useUpdateOpening,
-} from '../api/hooks.js';
+import { useDeleteOpening, useOpenings, useUpdateOpening } from '../api/hooks.js';
 import { OpeningDrawer } from '../components/OpeningDrawer.js';
 import { PostingIngestModal } from '../components/PostingIngestModal.js';
 import { FitBadge } from '../components/FitBadge.js';
-import { parse, useOpenAfterConvert, usePreference } from '../preferences.js';
-import { useStatusLabel } from '../hooks/useLabels.js';
-
-interface ConvertFormValues {
-  appliedOn: Dayjs;
-  status: string;
-  tags: string[];
-}
+import { ConvertOpeningModal } from '../components/ConvertOpeningModal.js';
+import { parse, usePreference } from '../preferences.js';
 
 type OpeningsView = 'active' | 'archived';
 type OpeningsOrder = 'newest' | 'fit';
 
 export function OpeningsPage() {
   const { t } = useTranslation('openings');
-  const statusLabel = useStatusLabel();
   const navigate = useNavigate();
   const { message } = AntApp.useApp();
 
@@ -83,10 +70,7 @@ export function OpeningsPage() {
   // Fetched once, active and archived together, so the Active/Archived counts on the
   // segmented control are both known without a second request when the tab is switched.
   const { data, isLoading } = useOpenings({ archived: true });
-  const { data: tagData } = useTags();
   const deleteOpening = useDeleteOpening();
-  const convertOpening = useConvertOpening();
-  const [openAfterConvert] = useOpenAfterConvert();
   const updateOpening = useUpdateOpening();
 
   const [locations, setLocations] = usePreference<string[]>('filters', 'openings.locations', [], parse.strings);
@@ -136,49 +120,10 @@ export function OpeningsPage() {
   const [ingestOpen, setIngestOpen] = useState(false);
   /** Set when the drawer was opened from a captured posting rather than from scratch. */
   const [draft, setDraft] = useState<PostingDraft | undefined>(undefined);
-  const [editing, setEditing] = useState<RankedOpening | undefined>(undefined);
-  const [converting, setConverting] = useState<RankedOpening | null>(null);
-  const [form] = Form.useForm<ConvertFormValues>();
+  const [editing, setEditing] = useState<OpeningListItem | undefined>(undefined);
+  const [converting, setConverting] = useState<OpeningListItem | null>(null);
 
-  function openConvert(opening: RankedOpening): void {
-    setConverting(opening);
-    form.setFieldsValue({ appliedOn: dayjs(), status: 'applied', tags: [] });
-  }
-
-  async function handleConvert(values: ConvertFormValues): Promise<void> {
-    if (!converting) return;
-    try {
-      const application = await convertOpening.mutateAsync({
-        id: converting.id,
-        body: {
-          appliedOn: values.appliedOn.format('YYYY-MM-DD'),
-          status: values.status,
-          tags: values.tags ?? [],
-        },
-      });
-      setConverting(null);
-      const path = `/applications/${application.id}`;
-      if (openAfterConvert) {
-        message.success(t('page.convertedMessage'));
-        navigate(path);
-        return;
-      }
-      // Staying here so the next opening can be converted; the new application is a click away.
-      message.success({
-        content: (
-          <>
-            {t('page.convertedMessage')}{' '}
-            <Typography.Link onClick={() => navigate(path)}>{t('page.openApplication')}</Typography.Link>
-          </>
-        ),
-        duration: 5,
-      });
-    } catch (error) {
-      message.error(error instanceof Error ? error.message : t('page.convertError'));
-    }
-  }
-
-  async function handleRestore(row: RankedOpening): Promise<void> {
+  async function handleRestore(row: OpeningListItem): Promise<void> {
     try {
       await updateOpening.mutateAsync({ id: row.id, body: { archived: false } });
       message.success(t('page.restoredMessage'));
@@ -187,12 +132,20 @@ export function OpeningsPage() {
     }
   }
 
-  const baseColumns: ColumnsType<RankedOpening> = [
+  const baseColumns: ColumnsType<OpeningListItem> = [
     ...(hasProfile
-      ? [{ title: t('page.columns.fit'), key: 'fit', width: 70, render: (_: unknown, row: RankedOpening) => <FitBadge fit={row.fit} /> }]
+      ? [{ title: t('page.columns.fit'), key: 'fit', width: 70, render: (_: unknown, row: OpeningListItem) => <FitBadge fit={row.fit} /> }]
       : []),
     { title: t('page.columns.company'), dataIndex: ['company', 'name'] },
-    { title: t('page.columns.jobTitle'), dataIndex: 'jobTitle' },
+    {
+      title: t('page.columns.jobTitle'),
+      dataIndex: 'jobTitle',
+      render: (jobTitle: string, row) => (
+        <Link to={`/openings/${row.id}`} onClick={(event) => event.stopPropagation()}>
+          {jobTitle}
+        </Link>
+      ),
+    },
     { title: t('page.columns.foundOn'), dataIndex: 'savedOn', width: 120 },
     {
       title: t('page.columns.location'),
@@ -203,9 +156,20 @@ export function OpeningsPage() {
         ),
     },
     { title: t('page.columns.source'), dataIndex: 'sourceName', render: (v: string | null) => v ?? '—' },
+    {
+      title: (
+        <Tooltip title={t('page.columns.coverLetter')}>
+          <FileTextOutlined aria-label={t('page.columns.coverLetter')} />
+        </Tooltip>
+      ),
+      key: 'coverLetter',
+      width: 56,
+      align: 'center',
+      render: (_, row) => <CoverLetterMark opening={row} />,
+    },
   ];
 
-  const jobUrlButton = (row: RankedOpening) =>
+  const jobUrlButton = (row: OpeningListItem) =>
     row.jobUrl && (
       <Tooltip title={t('page.openPosting')}>
         <Button
@@ -218,7 +182,7 @@ export function OpeningsPage() {
       </Tooltip>
     );
 
-  const deleteButton = (row: RankedOpening) => (
+  const deleteButton = (row: OpeningListItem) => (
     <Popconfirm
       title={t('page.deleteConfirmTitle')}
       description={t('page.deleteConfirmDescription')}
@@ -232,7 +196,7 @@ export function OpeningsPage() {
     </Popconfirm>
   );
 
-  const activeColumns: ColumnsType<RankedOpening> = [
+  const activeColumns: ColumnsType<OpeningListItem> = [
     ...baseColumns,
     {
       title: '',
@@ -241,7 +205,7 @@ export function OpeningsPage() {
       render: (_, row) => (
         <Space onClick={(event) => event.stopPropagation()}>
           {jobUrlButton(row)}
-          <Button size="small" icon={<SwapOutlined />} onClick={() => openConvert(row)}>
+          <Button size="small" icon={<SwapOutlined />} onClick={() => setConverting(row)}>
             {t('page.convert')}
           </Button>
           <Button
@@ -260,7 +224,7 @@ export function OpeningsPage() {
     },
   ];
 
-  const archivedColumns: ColumnsType<RankedOpening> = [
+  const archivedColumns: ColumnsType<OpeningListItem> = [
     ...baseColumns,
     {
       title: t('page.columns.archivedBecause'),
@@ -375,10 +339,14 @@ export function OpeningsPage() {
       </Flex>
 
       <Card size="small">
-        <Table<RankedOpening>
+        <Table<OpeningListItem>
           rowKey="id"
           columns={view === 'archived' ? archivedColumns : activeColumns}
           dataSource={rows}
+          onRow={(row) => ({
+            onClick: () => navigate(`/openings/${row.id}`),
+            style: { cursor: 'pointer' },
+          })}
           loading={isLoading}
           pagination={false}
           locale={{
@@ -419,31 +387,31 @@ export function OpeningsPage() {
         }}
       />
 
-      <Modal
-        title={converting ? t('page.convertModalTitle', { jobTitle: converting.jobTitle, companyName: converting.company.name }) : ''}
-        open={Boolean(converting)}
-        onCancel={() => setConverting(null)}
-        onOk={() => form.submit()}
-        okText={t('page.createApplication')}
-        confirmLoading={convertOpening.isPending}
-      >
-        <Form form={form} layout="vertical" onFinish={handleConvert}>
-          <Form.Item name="appliedOn" label={t('page.appliedOnLabel')} rules={[{ required: true }]}>
-            <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" />
-          </Form.Item>
-          <Form.Item name="status" label={t('page.statusLabel')}>
-            <Select options={APPLICATION_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))} />
-          </Form.Item>
-          <Form.Item name="tags" label={t('page.tagsLabel')}>
-            <Select
-              mode="tags"
-              options={(tagData?.tags ?? []).map((tag) => ({ value: tag.name, label: tag.name }))}
-              placeholder={t('page.tagsPlaceholder')}
-              tokenSeparators={[',']}
-            />
-          </Form.Item>
-        </Form>
-      </Modal>
+      <ConvertOpeningModal opening={converting} onClose={() => setConverting(null)} />
     </Space>
+  );
+}
+
+/**
+ * Whether the opening has a cover letter. A converted opening's letter moved to its
+ * application, so those rows show nothing rather than a misleading "no letter".
+ */
+function CoverLetterMark({ opening }: { opening: OpeningListItem }) {
+  const { t } = useTranslation('openings');
+  const { token } = theme.useToken();
+  if (opening.convertedApplicationId) return null;
+  return opening.hasCoverLetter ? (
+    <Tooltip title={t('page.coverLetterReady')}>
+      <Link to={`/openings/${opening.id}#cover-letter`} onClick={(event) => event.stopPropagation()}>
+        <FileTextOutlined style={{ color: token.colorSuccess, fontSize: 16 }} aria-label={t('page.coverLetterReady')} />
+      </Link>
+    </Tooltip>
+  ) : (
+    <Tooltip title={t('page.coverLetterMissing')}>
+      <FileTextOutlined
+        style={{ color: token.colorTextQuaternary, fontSize: 16 }}
+        aria-label={t('page.coverLetterMissing')}
+      />
+    </Tooltip>
   );
 }

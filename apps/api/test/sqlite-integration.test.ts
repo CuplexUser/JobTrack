@@ -23,6 +23,8 @@ import {
   patchApplication,
 } from '../src/services/applications.service.js';
 import { checkDuplicates } from '../src/services/duplicates.service.js';
+import { convertOpening, createOpening } from '../src/services/openings.service.js';
+import { getCoverLetter, saveCoverLetter } from '../src/services/cover-letters.service.js';
 import {
   commitLinkedInImport,
   createContact,
@@ -32,7 +34,7 @@ import {
   logInteraction,
 } from '../src/services/contacts.service.js';
 import { applicationFilterSchema } from '@jobtrack/shared';
-import { applicationInput } from './support/repos.js';
+import { applicationInput, openingInput } from './support/repos.js';
 
 let directory: string;
 let repos: RepoBundle;
@@ -65,6 +67,18 @@ describe('against real SQLite', () => {
     await expect(repos.contacts.count()).resolves.toBe(0);
     await expect(repos.interactions.count()).resolves.toBe(0);
     await expect(repos.contactLinks.count()).resolves.toBe(0);
+    await expect(repos.coverLetters.count()).resolves.toBe(0);
+  });
+
+  it('keeps one cover letter through a replace and moves it on convert', async () => {
+    const opening = await createOpening(repos, openingInput({ companyName: 'Letterco', jobTitle: 'Writer' }));
+    await saveCoverLetter(repos, 'opening', opening.id, 'First');
+    await saveCoverLetter(repos, 'opening', opening.id, 'Second');
+    const application = await convertOpening(repos, opening.id, {});
+
+    expect(await getCoverLetter(repos, 'opening', opening.id)).toBeNull();
+    expect((await getCoverLetter(repos, 'application', application!.id))?.body).toBe('Second');
+    expect(await repos.coverLetters.count()).toBe(1);
   });
 
   it('round-trips people, conversations and links through the renamed columns', async () => {
