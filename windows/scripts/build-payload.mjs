@@ -7,7 +7,10 @@
  * keeps the installer a repackaging of the npm release instead of a second, subtly different
  * build of it. Whatever `npm install -g jobtrack` would have given a user is what goes in the box.
  *
- *   node windows/scripts/build-payload.mjs --version 1.0.11 [--with-mcp] [--keep-dml]
+ *   node windows/scripts/build-payload.mjs --version 1.0.11 [--with-mcp [--mcp-version 1.12.0]] [--keep-dml]
+ *
+ * --version defaults to apps/tray's version and --mcp-version to apps/mcp's, both read from this
+ * checkout.
  *
  * Options that only make sense for a local dry run, never in CI:
  *   --local             package this checkout via `npm pack` instead of the registry, so a build
@@ -40,7 +43,13 @@ const option = (name, fallback) => {
   return index === -1 ? fallback : args[index + 1];
 };
 
-const version = option('--version') ?? JSON.parse(readFileSync(join(repoRoot, 'apps/tray/package.json'), 'utf8')).version;
+const manifestVersion = (dir) => JSON.parse(readFileSync(join(repoRoot, dir, 'package.json'), 'utf8')).version;
+const version = option('--version') ?? manifestVersion('apps/tray');
+// Pinned to this checkout's apps/mcp rather than @latest. Right after a publish the registry can
+// still name the previous release as latest, and @latest then installs it without complaint: the
+// 1.16.0 installer shipped @jobtrack/mcp 1.11.1 that way. An exact version that is not there yet
+// fails with ETARGET instead, which installFromRegistry waits out.
+const mcpVersion = option('--mcp-version') ?? manifestVersion('apps/mcp');
 const outDir = resolve(option('--out', join(windowsDir, 'installer/payload')));
 const withMcp = flag('--with-mcp');
 const keepDml = flag('--keep-dml');
@@ -189,14 +198,14 @@ console.log(`  node.exe: ${mb(sizeOf(nodeExe))}`);
 // postinstall is a no-op for win32/x64, and leaving them on is what keeps this tree identical to
 // what a user's own `npm i -g jobtrack` produces.
 // ---------------------------------------------------------------------------------------------
-step(`Installing jobtrack@${version}${withMcp ? ' + @jobtrack/mcp@latest' : ''}`);
+step(`Installing jobtrack@${version}${withMcp ? ` + @jobtrack/mcp@${mcpVersion}` : ''}`);
 mkdirSync(appDir, { recursive: true });
 writeFileSync(
   join(appDir, 'package.json'),
   `${JSON.stringify({ name: 'jobtrack-payload', private: true, version: '0.0.0', type: 'module' }, null, 2)}\n`,
 );
 
-const specs = local ? packLocalTarballs() : [`jobtrack@${version}`, ...(withMcp ? ['@jobtrack/mcp@latest'] : [])];
+const specs = local ? packLocalTarballs() : [`jobtrack@${version}`, ...(withMcp ? [`@jobtrack/mcp@${mcpVersion}`] : [])];
 // --prefer-online: npm otherwise trusts a cached packument for its max-age (300 s on the registry)
 // without asking, so a build started minutes after a publish is told the new version does not exist
 // even though step 1 just fetched it. That stalled the 1.6.0 build for three retries.
@@ -251,6 +260,7 @@ const versions = {
   mcp: installedVersion('@jobtrack/mcp'),
 };
 if (versions.jobtrack !== version) fail(`installed jobtrack@${versions.jobtrack}, expected ${version}`);
+if (withMcp && versions.mcp !== mcpVersion) fail(`installed @jobtrack/mcp@${versions.mcp}, expected ${mcpVersion}`);
 console.log(`  ${JSON.stringify(versions)}`);
 
 try {

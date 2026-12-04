@@ -137,7 +137,7 @@ HTTP server. The host logs when the override is in use.
 It asks where the payload should come from, or takes `-Source`:
 
 ```powershell
-# Asks: Registry (pinned node.exe + the latest jobtrack and @jobtrack/mcp from npm) or Local
+# Asks: Registry (pinned node.exe + the latest jobtrack and apps/mcp's @jobtrack/mcp version, from npm) or Local
 ./windows/build.ps1
 
 # A published release, as CI builds it

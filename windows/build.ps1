@@ -8,9 +8,9 @@
 
     The payload comes from one of two places, picked with -Source or from a menu when it is left out:
 
-      Registry  The pinned node.exe plus a published jobtrack release and @jobtrack/mcp@latest from
-                npm. What a release ships. -Version picks the jobtrack version; the default is the
-                latest one on the registry.
+      Registry  The pinned node.exe plus a published jobtrack release and the @jobtrack/mcp version
+                apps/mcp names, both from npm. What a release ships. -Version picks the jobtrack
+                version; the default is the latest one on the registry.
       Local     This checkout, packed with npm pack (build-payload.mjs --local --with-mcp). For
                 trying a change before it is published. The version is apps/tray/package.json's.
 
@@ -117,7 +117,7 @@ $iscc = Find-Iscc
 
 if (-not $Source) {
     $choices = [System.Management.Automation.Host.ChoiceDescription[]]@(
-        (New-Object System.Management.Automation.Host.ChoiceDescription '&Registry', 'Pinned node.exe plus the latest jobtrack and @jobtrack/mcp published on npm'),
+        (New-Object System.Management.Automation.Host.ChoiceDescription '&Registry', 'Pinned node.exe plus the latest jobtrack and this checkout''s @jobtrack/mcp version, from npm'),
         (New-Object System.Management.Automation.Host.ChoiceDescription '&Local', 'This checkout, packed with npm pack (--local --with-mcp)')
     )
     $picked = $Host.UI.PromptForChoice('JobTrack Windows build', 'Where should the payload come from?', $choices, 0)
