@@ -3,7 +3,7 @@
  * what `ALTER TABLE` does to a table that already holds data.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
@@ -11,7 +11,11 @@ import { join } from 'node:path';
 import { defineSchema } from 'repolayer';
 import { loadConfig } from '../src/config.js';
 import { createRepos } from '../src/db/create-repos.js';
+import type { RepoBundle } from '../src/db/repos.js';
+import type { SearchVectorRow } from '../src/db/schema.js';
 import { addMissingColumns } from '../src/db/migrate.js';
+import { FakeEmbedder } from '../src/search/embedder.js';
+import { SearchIndex } from '../src/search/index.js';
 import { createOpening, getOpening, updateOpening } from '../src/services/openings.service.js';
 import { openingInput } from './support/repos.js';
 
@@ -60,6 +64,42 @@ describe('opening a database from before deadlines', () => {
     const repos = await createRepos(config());
     try {
       expect((await repos.jobOpenings.verifyTable()).ok).toBe(true);
+    } finally {
+      await repos.close();
+    }
+  });
+});
+
+describe('opening a database from before binary vectors', () => {
+  async function index(repos: RepoBundle, embedder = new FakeEmbedder()): Promise<SearchIndex> {
+    const search = new SearchIndex({ repos, embedder });
+    await search.start();
+    await search.whenSemanticReady();
+    return search;
+  }
+
+  it('carries the stored vectors over without recomputing them', async () => {
+    let repos = await createRepos(config());
+    await createOpening(repos, openingInput());
+    await index(repos);
+    const [{ vector }] = (await repos.searchVectors.findMany({})) as [SearchVectorRow];
+    await repos.close();
+
+    const db = new DatabaseSync(file);
+    db.prepare('UPDATE search_vectors SET embedding = ?').run(
+      JSON.stringify(Array.from(new Float32Array(vector!.slice().buffer))),
+    );
+    db.exec('ALTER TABLE search_vectors DROP COLUMN vector_bytes');
+    db.close();
+
+    repos = await createRepos(config());
+    try {
+      const embedder = new FakeEmbedder();
+      const embed = vi.spyOn(embedder, 'embed');
+      await index(repos, embedder);
+      expect(embed).not.toHaveBeenCalled();
+      const [row] = await repos.searchVectors.findMany({});
+      expect(row).toMatchObject({ embedding: [], vector });
     } finally {
       await repos.close();
     }

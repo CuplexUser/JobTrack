@@ -29,6 +29,7 @@ import {
 } from '@jobtrack/shared';
 import type { Repos } from '../db/repos.js';
 import type { SearchIndex } from '../search/index.js';
+import { hashText } from '../lib/hash.js';
 import { listOpenings } from './openings.service.js';
 import { getFitWeights, getProfile } from './settings.service.js';
 
@@ -41,7 +42,7 @@ export interface ScorablePosting extends FitPosting {
 
 /**
  * The dates an opening closes on are left out: they do not affect the score, and what is in
- * here is hashed into `fitFingerprint`, so a new deadline would make a good score look stale.
+ * here is hashed by `fitFingerprinter`, so a new deadline would make a good score look stale.
  */
 function toScorable({ deadlineOn: _deadlineOn, withdrawnOn: _withdrawnOn, ...opening }: JobOpeningView): ScorablePosting {
   return { ...opening, companyName: opening.company.name };
@@ -86,9 +87,13 @@ export async function scorePostings(
  * recomputing it: the opening's own fields, the profile, and the weights. Any of those
  * changing invalidates whatever it produced — the same "recompute only what changed" idea
  * `search/index.ts`'s `textHash` uses for embeddings.
+ *
+ * Returned as a function of the posting so the profile, which a whole list shares and which
+ * can hold a CV, is hashed once rather than once per opening.
  */
-function fitFingerprint(profile: FitProfile, weights: FitWeights, posting: ScorablePosting): string {
-  return JSON.stringify([profile, weights, posting]);
+function fitFingerprinter(profile: FitProfile, weights: FitWeights): (posting: ScorablePosting) => string {
+  const criteria = hashText(JSON.stringify([profile, weights]));
+  return (posting) => `${criteria}:${hashText(JSON.stringify(posting))}`;
 }
 
 /**
@@ -125,8 +130,10 @@ async function scoreOpenings(
   const results: (FitResult | null)[] = Array.from({ length: openings.length });
   const stale: { index: number; opening: JobOpeningView; fingerprint: string }[] = [];
 
+  const fingerprintOf = fitFingerprinter(profile, weights);
+
   openings.forEach((opening, index) => {
-    const fingerprint = fitFingerprint(profile, weights, toScorable(opening));
+    const fingerprint = fingerprintOf(toScorable(opening));
     const row = storedByOpeningId.get(opening.id);
     const outgrown = row?.semanticUsed === false && semanticReady;
     if (row && row.fingerprint === fingerprint && !outgrown) {

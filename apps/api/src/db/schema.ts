@@ -117,7 +117,10 @@ export const searchVectorSchema = defineSchema({
   targetId: { type: 'string', column: 'target_id' },
   model: { type: 'string' },
   dim: { type: 'integer' },
+  /** The vector as JSON, from before `vector`. Emptied once converted; see `search/vector-codec.ts`. */
   embedding: { type: 'json' },
+  /** The vector as packed 32-bit floats. The column name avoids VECTOR, a type on some engines. */
+  vector: { type: 'binary', nullable: true, column: 'vector_bytes' },
   textHash: { type: 'string', column: 'text_hash' },
   ...timestampFields,
 });

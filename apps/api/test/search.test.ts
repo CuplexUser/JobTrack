@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RepoBundle } from '../src/db/repos.js';
 import { SearchIndex } from '../src/search/index.js';
 import { DisabledEmbedder, FakeEmbedder } from '../src/search/embedder.js';
+import { bytesToVector, readVector, vectorColumns, vectorToBytes } from '../src/search/vector-codec.js';
 import { createApplication } from '../src/services/applications.service.js';
 import { createNote } from '../src/services/notes.service.js';
 import { applicationInput, createMemoryRepos } from './support/repos.js';
@@ -103,7 +104,44 @@ describe('SearchIndex', () => {
     const vectors = await repos.searchVectors.findMany({});
     expect(vectors[0]!.model).toBe('fake-hash-v1');
     expect(vectors[0]!.dim).toBe(32);
-    expect(Array.isArray(vectors[0]!.embedding)).toBe(true);
+    expect(vectors[0]!.embedding).toEqual([]);
+    expect(vectors[0]!.vector?.byteLength).toBe(32 * 4);
+  });
+
+  it('reads vectors an earlier version stored as JSON, and rewrites them as bytes', async () => {
+    const first = new SearchIndex({ repos, embedder: new FakeEmbedder() });
+    await first.start();
+    await first.whenSemanticReady();
+    for (const row of await repos.searchVectors.findMany({})) {
+      const { vector } = readVector(row)!;
+      await repos.searchVectors.update(row.id, { embedding: Array.from(vector), vector: null });
+    }
+
+    const embedder = new FakeEmbedder();
+    const embed = vi.spyOn(embedder, 'embed');
+    const second = new SearchIndex({ repos, embedder });
+    await second.start();
+    await second.whenSemanticReady();
+
+    expect(embed).not.toHaveBeenCalled();
+    expect(second.semanticReady).toBe(true);
+    for (const row of await repos.searchVectors.findMany({})) {
+      expect(row.embedding).toEqual([]);
+      expect(readVector(row)?.legacy).toBe(false);
+    }
+  });
+
+  it('recomputes a vector whose stored bytes are not usable', async () => {
+    const first = new SearchIndex({ repos, embedder: new FakeEmbedder() });
+    await first.start();
+    await first.whenSemanticReady();
+    const [row] = await repos.searchVectors.findMany({});
+    await repos.searchVectors.update(row!.id, { vector: new Uint8Array(7) });
+
+    const second = new SearchIndex({ repos, embedder: new FakeEmbedder() });
+    await second.start();
+    await second.whenSemanticReady();
+    expect((await repos.searchVectors.findById(row!.id))?.vector?.byteLength).toBe(32 * 4);
   });
 
   it('drops vectors for documents that no longer exist', async () => {
@@ -183,6 +221,24 @@ describe('similarityTo', () => {
 
     const rows = await repos.applications.findMany({});
     expect((await search.similarityTo('anything', rows.map((r) => r.id))).size).toBe(0);
+  });
+});
+
+describe('vector codec', () => {
+  it('round-trips a vector exactly, from any offset into a buffer', () => {
+    const vector = Float32Array.from([0, 1, -0.5, 1 / 3, 1e-30]);
+    const bytes = vectorToBytes(vector);
+    expect(bytesToVector(bytes)).toEqual(vector);
+
+    // Drivers hand back views into a larger buffer, at offsets a Float32Array cannot start on.
+    const shifted = new Uint8Array(bytes.length + 1);
+    shifted.set(bytes, 1);
+    expect(bytesToVector(shifted.subarray(1))).toEqual(vector);
+  });
+
+  it('trusts the JSON array over bytes, since only an older version writes one', () => {
+    const row = { ...vectorColumns(Float32Array.from([1, 2])), embedding: [3, 4] };
+    expect(readVector(row)).toEqual({ vector: Float32Array.from([3, 4]), legacy: true });
   });
 });
 

@@ -106,6 +106,8 @@ describe('cover letters', () => {
     // a score made without a profile summary is redone once the embedder is ready.)
     const after = await deps.repos.fitScores.findOne({ where: { openingId: opening.id } });
     expect(after?.fingerprint).toBe(before?.fingerprint);
+    // A hash, not the profile and posting it was made from.
+    expect(after?.fingerprint).toMatch(/^[0-9a-f]{16}:[0-9a-f]{16}$/);
   });
 });
 

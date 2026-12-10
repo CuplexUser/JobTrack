@@ -25,7 +25,9 @@ import {
   type Tag,
 } from '@jobtrack/shared';
 import type { Repos } from '../db/repos.js';
+import { hashText } from '../lib/hash.js';
 import type { Embedder } from './embedder.js';
+import { readVector, vectorColumns } from './vector-codec.js';
 
 export type DocType = 'application' | 'company' | 'note' | 'contact';
 
@@ -344,6 +346,7 @@ export class SearchIndex {
     const storedByKey = new Map(stored.map((row) => [`${row.targetType}:${row.targetId}`, row]));
 
     const outdated: SearchDoc[] = [];
+    const toConvert: { id: string; vector: Float32Array }[] = [];
 
     for (const doc of this.#docs.values()) {
       const hash = hashText(doc.text);
@@ -351,13 +354,19 @@ export class SearchIndex {
 
       // A model change invalidates every vector: two models' vectors are not comparable,
       // and mixing them would silently produce meaningless similarities.
-      if (row && row.textHash === hash && row.model === this.#embedder.model) {
-        if (!this.#vectors.has(doc.id) && Array.isArray(row.embedding)) {
-          this.#vectors.set(doc.id, Float32Array.from(row.embedding as number[]));
-        }
+      const current = row && row.textHash === hash && row.model === this.#embedder.model;
+      const held = current ? readVector(row) : null;
+      if (current && held) {
+        if (!this.#vectors.has(doc.id)) this.#vectors.set(doc.id, held.vector);
+        if (held.legacy) toConvert.push({ id: row.id, vector: held.vector });
         continue;
       }
       outdated.push(doc);
+    }
+
+    // Vectors an earlier version stored as JSON, rewritten as bytes rather than recomputed.
+    for (const { id, vector } of toConvert) {
+      await this.#repos.searchVectors.update(id, vectorColumns(vector) as never);
     }
 
     // Delete vectors whose document is gone, so the table does not grow without bound.
@@ -384,9 +393,8 @@ export class SearchIndex {
           targetType: doc.type,
           targetId: doc.entityId,
           model: this.#embedder.model,
-          dim: vector.length,
-          embedding: Array.from(vector),
           textHash: hash,
+          ...vectorColumns(vector),
         };
 
         if (existing) await this.#repos.searchVectors.update(existing.id, payload as never);
@@ -566,25 +574,6 @@ async function similarityBetweenTexts(
     const vector = adHocVectors.get(keyOf(text));
     return vector && vector.length === queryVector.length ? cosineSimilarity(queryVector, vector) : 0;
   });
-}
-
-/**
- * A change-detection fingerprint for `text`, not a security hash — this only decides
- * whether a document's embedding needs recomputing, so a fast, dependency-free non-crypto
- * hash is the right tool. Two FNV-1a passes with different seeds, concatenated, keep the
- * collision risk low enough for that job without pulling in `node:crypto` (this module has
- * no Node built-ins left, which is what lets it run in a browser build too).
- */
-function hashText(text: string): string {
-  const pass = (seed: number): string => {
-    let hash = seed;
-    for (let i = 0; i < text.length; i += 1) {
-      hash ^= text.charCodeAt(i);
-      hash = Math.imul(hash, 0x01000193);
-    }
-    return (hash >>> 0).toString(16).padStart(8, '0');
-  };
-  return pass(0x811c9dc5) + pass(0x9e3779b9);
 }
 
 /** Exported for the seed script, which reports what it indexed. */
