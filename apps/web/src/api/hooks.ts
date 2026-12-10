@@ -354,6 +354,14 @@ export function useUpdateOpening() {
   });
 }
 
+export function useCheckDeadlines() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.checkDeadlines(),
+    onSuccess: () => invalidateOpenings(client),
+  });
+}
+
 export function useDeleteOpening() {
   const client = useQueryClient();
   return useMutation({

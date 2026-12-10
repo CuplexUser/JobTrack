@@ -8,6 +8,7 @@ import {
 } from '@jobtrack/shared';
 import type { Deps } from '../deps.js';
 import { notFound } from '../lib/errors.js';
+import { checkDeadlines } from '../services/deadlines.service.js';
 import { fitOpening, rankOpenings, rankPostings } from '../services/fit.service.js';
 import { withCoverLetterFlags } from '../services/cover-letters.service.js';
 import {
@@ -37,6 +38,9 @@ export async function openingRoutes(app: FastifyInstance, deps: Deps): Promise<v
     const { postings } = scorePostingsSchema.parse(request.body);
     return rankPostings(repos, deps.search, postings);
   });
+
+  /** Look the saved Platsbanken ads up again, for their deadlines and whether they are still there. */
+  app.post('/api/openings/check-deadlines', async () => checkDeadlines(repos));
 
   // The single-opening reads and writes carry `fit` too (null without a profile), so saving or
   // editing one says how well it matches.

@@ -80,7 +80,10 @@ match" and will otherwise return the whole table ranked by accident.
 to yet — no status, no tags, just enough to find it again. "Convert" turns one into a real,
 tracked application on demand, using the same company-resolution and creation path the New
 Application form uses; the opening itself is kept (marked archived), not deleted, so there is
-still a record of what it became.
+still a record of what it became. Each one can carry the last day to apply: read from the
+posting when it states one, or typed in. The list sorts by the time left and warns about
+openings that close within three days or have closed, and **Check deadlines** looks the saved
+Platsbanken postings up again, which also finds the ones taken down early.
 
 **Cover letters.** Each opening has its own page with the posting, its fit and a cover
 letter ready to copy when you apply. Claude writes the letters over MCP, from the posting and

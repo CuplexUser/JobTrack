@@ -46,6 +46,11 @@ extension takes the same detour for the same reason: it cannot reach that API di
 `host_permissions` name only the local JobTrack), so a Platsbanken tab is read by asking the
 local API rather than by inspecting the tab's DOM.
 
+That API also states the last day to apply, which is saved with the opening
+(`validThrough` is the same thing on a page with JSON-LD). `POST /api/openings/check-deadlines`
+looks up every active opening with a Platsbanken link again, to fill in deadlines that are
+missing or were extended, and to mark postings the API no longer has as withdrawn.
+
 **Paste the text** (`POST /api/ingest/text`) parses what you copied, with no network
 involved. Heuristics, and honest about it: the first line is usually the title, a "Title at
 Company" or "Title | Company | City" shape is recognized, and a currency figure near the

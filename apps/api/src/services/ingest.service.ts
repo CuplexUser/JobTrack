@@ -26,12 +26,12 @@ import {
   workModeFromText,
   type JobApplicationView,
   type JobOpeningView,
-  type PlatsbankenAd,
   type PostingDraft,
 } from '@jobtrack/shared';
 import type { Repos } from '../db/repos.js';
 import type { SearchIndex } from '../search/index.js';
 import { HttpError } from '../lib/errors.js';
+import { lookUpPlatsbankenAd } from './platsbanken.js';
 import { checkDuplicates, type DuplicateCheckResult } from './duplicates.service.js';
 import {
   createOpening,
@@ -217,25 +217,6 @@ async function fetchPosting(url: string): Promise<{ html: string; finalUrl: stri
   throw new IngestBlockedError('That link redirected too many times.');
 }
 
-/**
- * Arbetsförmedlingen's Jobsearch API: public, unauthenticated, and the only place Platsbanken's
- * own content can be read from, since the site itself renders it client-side (see
- * `ingestUrl` below). Returns `null` on any failure so the caller can fall back to the
- * generic page-fetch path rather than hard-failing on a site known to need this detour.
- */
-async function fetchPlatsbankenAd(id: string): Promise<PlatsbankenAd | null> {
-  try {
-    const response = await fetch(`https://jobsearch.api.jobtechdev.se/ad/${id}`, {
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      headers: { accept: 'application/json' },
-    });
-    if (!response.ok) return null;
-    return (await response.json()) as PlatsbankenAd;
-  } catch {
-    return null;
-  }
-}
-
 /** The verdict for a draft. A draft with no company yet cannot be checked against anything. */
 async function verdictFor(
   repos: Repos,
@@ -290,9 +271,10 @@ export async function ingestUrl(
   // report the site as publishing no structured data, which is technically true and useless.
   const adId = platsbankenAdId(url);
   if (adId) {
-    const ad = await fetchPlatsbankenAd(adId);
-    if (ad) {
-      const draft = draftFromPlatsbankenAd(ad, url);
+    // Anything but an ad falls through to the generic page read below.
+    const lookup = await lookUpPlatsbankenAd(adId);
+    if (lookup.kind === 'found') {
+      const draft = draftFromPlatsbankenAd(lookup.ad, url);
       return { draft, duplicate: await verdictFor(repos, search, draft) };
     }
   }
@@ -363,6 +345,7 @@ export async function clipPosting(
     salaryMax: draft.salaryMax,
     salaryCurrency: draft.salaryCurrency,
     notes: draft.notes,
+    deadlineOn: draft.deadlineOn,
   });
   return { draft, duplicate, opening };
 }

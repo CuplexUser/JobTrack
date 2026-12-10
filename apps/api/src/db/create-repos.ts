@@ -8,8 +8,9 @@
  * — nor a real database connection — has any business in a browser bundle.
  */
 
-import { createRepo } from 'repolayer';
+import { createRepo, type Repo, type Schema } from 'repolayer';
 import type { Config, DriverName } from '../config.js';
+import { addMissingColumns } from './migrate.js';
 import type { RepoBundle } from './repos.js';
 import {
   appSettingSchema,
@@ -77,22 +78,29 @@ export async function createRepos(config: Config): Promise<RepoBundle> {
     ensureTable: true,
   } as const;
 
+  /** Open a table, creating it or adding the columns a newer version of the schema brought. */
+  async function open<T>(table: string, schema: Schema): Promise<Repo<T>> {
+    const repo = await createRepo<T>({ ...common, table, schema });
+    await addMissingColumns(config, table, schema, repo);
+    return repo;
+  }
+
   // Built sequentially rather than with Promise.all: on SQLite these share one connection
   // and one writer, and racing seven CREATE TABLE statements through it buys nothing.
-  const companies = await createRepo<CompanyRow>({ ...common, table: 'companies', schema: companySchema });
-  const applications = await createRepo<ApplicationRow>({ ...common, table: 'job_applications', schema: applicationSchema });
-  const tags = await createRepo<TagRow>({ ...common, table: 'tags', schema: tagSchema });
-  const tagLinks = await createRepo<TagLinkRow>({ ...common, table: 'tag_links', schema: tagLinkSchema });
-  const notes = await createRepo<NoteRow>({ ...common, table: 'notes', schema: noteSchema });
-  const statusEvents = await createRepo<StatusEventRow>({ ...common, table: 'status_events', schema: statusEventSchema });
-  const searchVectors = await createRepo<SearchVectorRow>({ ...common, table: 'search_vectors', schema: searchVectorSchema });
-  const jobOpenings = await createRepo<JobOpeningRow>({ ...common, table: 'job_openings', schema: jobOpeningSchema });
-  const fitScores = await createRepo<FitScoreRow>({ ...common, table: 'fit_scores', schema: fitScoreSchema });
-  const contacts = await createRepo<ContactRow>({ ...common, table: 'contacts', schema: contactSchema });
-  const interactions = await createRepo<InteractionRow>({ ...common, table: 'interactions', schema: interactionSchema });
-  const contactLinks = await createRepo<ContactLinkRow>({ ...common, table: 'contact_links', schema: contactLinkSchema });
-  const appSettings = await createRepo<AppSettingRow>({ ...common, table: 'app_settings', schema: appSettingSchema });
-  const coverLetters = await createRepo<CoverLetterRow>({ ...common, table: 'cover_letters', schema: coverLetterSchema });
+  const companies = await open<CompanyRow>('companies', companySchema);
+  const applications = await open<ApplicationRow>('job_applications', applicationSchema);
+  const tags = await open<TagRow>('tags', tagSchema);
+  const tagLinks = await open<TagLinkRow>('tag_links', tagLinkSchema);
+  const notes = await open<NoteRow>('notes', noteSchema);
+  const statusEvents = await open<StatusEventRow>('status_events', statusEventSchema);
+  const searchVectors = await open<SearchVectorRow>('search_vectors', searchVectorSchema);
+  const jobOpenings = await open<JobOpeningRow>('job_openings', jobOpeningSchema);
+  const fitScores = await open<FitScoreRow>('fit_scores', fitScoreSchema);
+  const contacts = await open<ContactRow>('contacts', contactSchema);
+  const interactions = await open<InteractionRow>('interactions', interactionSchema);
+  const contactLinks = await open<ContactLinkRow>('contact_links', contactLinkSchema);
+  const appSettings = await open<AppSettingRow>('app_settings', appSettingSchema);
+  const coverLetters = await open<CoverLetterRow>('cover_letters', coverLetterSchema);
 
   return {
     companies,

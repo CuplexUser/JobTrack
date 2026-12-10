@@ -16,6 +16,7 @@
 import {
   hasFitCriteria,
   scoreFit,
+  sortByDeadline,
   type FitPosting,
   type FitProfile,
   type FitReason,
@@ -38,7 +39,11 @@ export interface ScorablePosting extends FitPosting {
   companyName: string | null;
 }
 
-function toScorable(opening: JobOpeningView): ScorablePosting {
+/**
+ * The dates an opening closes on are left out: they do not affect the score, and what is in
+ * here is hashed into `fitFingerprint`, so a new deadline would make a good score look stale.
+ */
+function toScorable({ deadlineOn: _deadlineOn, withdrawnOn: _withdrawnOn, ...opening }: JobOpeningView): ScorablePosting {
   return { ...opening, companyName: opening.company.name };
 }
 
@@ -237,6 +242,7 @@ export async function rankOpenings(
   const fits = await scoreOpenings(repos, search, profile, weights, openings);
 
   let ranked: RankedOpening[] = openings.map((opening, index) => ({ ...opening, fit: fits[index] ?? null }));
+  if (filter.sort === 'deadline') ranked = sortByDeadline(ranked);
 
   if (!hasFitCriteria(profile)) return ranked;
   if (filter.minFit !== undefined) {

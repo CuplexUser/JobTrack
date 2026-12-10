@@ -241,6 +241,10 @@ export interface JobOpening {
   salaryCurrency: string | null;
   notes: string | null;
   savedOn: string;
+  /** The last day to apply, when the posting states one. */
+  deadlineOn: string | null;
+  /** The day a check found the posting taken down. Set only by that check. */
+  withdrawnOn: string | null;
   archived: boolean;
   convertedApplicationId: string | null;
   createdAt: string;

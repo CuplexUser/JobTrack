@@ -394,6 +394,13 @@ describe('draftFromPlatsbankenAd', () => {
     expect(draft.jobUrl).toBe('https://arbetsformedlingen.se/platsbanken/annonser/31477656');
   });
 
+  it('reads the application deadline as the day it names, when there is one', () => {
+    const deadline = (application_deadline: unknown) => draftFromPlatsbankenAd({ ...AD, application_deadline }, 'x').deadlineOn;
+    expect(deadline('2027-02-27T23:59:59')).toBe('2027-02-27');
+    expect(deadline(null)).toBeNull();
+    expect(deadline('soon')).toBeNull();
+  });
+
   it('reads a remote or hybrid workplace model', () => {
     expect(draftFromPlatsbankenAd({ ...AD, workplace_model: { label: 'Hybridarbete' } }, 'x').workMode).toBe(
       'hybrid',

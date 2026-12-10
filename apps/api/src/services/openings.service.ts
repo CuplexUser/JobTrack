@@ -210,6 +210,7 @@ export interface CreateOpeningData {
   salaryCurrency: string | null;
   notes: string | null;
   savedOn?: string;
+  deadlineOn?: string | null;
 }
 
 export async function createOpening(repos: Repos, data: CreateOpeningData): Promise<JobOpeningView> {
@@ -232,6 +233,8 @@ export async function createOpening(repos: Repos, data: CreateOpeningData): Prom
       salaryCurrency: data.salaryCurrency,
       notes: data.notes,
       savedOn: parseDateOnly(data.savedOn ?? todayDateOnly()),
+      deadlineOn: data.deadlineOn ? parseDateOnly(data.deadlineOn) : null,
+      withdrawnOn: null,
       archived: false,
       convertedApplicationId: null,
     });
@@ -252,6 +255,7 @@ export interface PatchOpeningData {
   salaryCurrency?: string | null;
   notes?: string | null;
   savedOn?: string;
+  deadlineOn?: string | null;
   archived?: boolean;
 }
 
@@ -277,7 +281,18 @@ export async function updateOpening(
   if (patch.salaryCurrency !== undefined) changes.salaryCurrency = patch.salaryCurrency;
   if (patch.notes !== undefined) changes.notes = patch.notes;
   if (patch.savedOn !== undefined) changes.savedOn = parseDateOnly(patch.savedOn);
+  if (patch.deadlineOn !== undefined) {
+    changes.deadlineOn = patch.deadlineOn ? parseDateOnly(patch.deadlineOn) : null;
+  }
   if (patch.archived !== undefined) changes.archived = patch.archived;
+  // "Withdrawn" was found out about the posting as it was. A new link or deadline overrules it.
+  const before = toOpening(existing);
+  if (
+    (patch.jobUrl !== undefined && patch.jobUrl !== before.jobUrl) ||
+    (patch.deadlineOn !== undefined && patch.deadlineOn !== before.deadlineOn)
+  ) {
+    changes.withdrawnOn = null;
+  }
 
   const row =
     Object.keys(changes).length > 0

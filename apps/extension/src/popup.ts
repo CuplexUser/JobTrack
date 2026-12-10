@@ -80,6 +80,7 @@ function readForm(): PostingDraft {
       salaryCurrency: null,
       sourceName: null,
       notes: null,
+      deadlineOn: null,
     }),
     companyName: $<HTMLInputElement>('company').value.trim(),
     jobTitle: $<HTMLInputElement>('title').value.trim(),

@@ -12,6 +12,9 @@
  *    `position` would compile to broken SQL on at least one engine. That is why the job
  *    title column is `job_title` and not `position`, and why the status event's free text
  *    is `comment_text` rather than `comment`.
+ *
+ * A new field on an existing table must be nullable: `migrate.ts` adds its column to databases
+ * that predate it.
  */
 
 import { defineSchema, type Infer } from 'repolayer';
@@ -140,6 +143,10 @@ export const jobOpeningSchema = defineSchema({
   salaryCurrency: { type: 'string', nullable: true, column: 'salary_currency' },
   notes: { type: 'string', nullable: true },
   savedOn: { type: 'date', column: 'saved_on' },
+  /** The last day to apply. Null when the posting states none. */
+  deadlineOn: { type: 'date', nullable: true, column: 'deadline_on' },
+  /** The day a check found the posting taken down, whatever its deadline said. */
+  withdrawnOn: { type: 'date', nullable: true, column: 'withdrawn_on' },
   archived: { type: 'boolean' },
   convertedApplicationId: { type: 'string', nullable: true, column: 'converted_application_id' },
   ...timestampFields,
@@ -227,9 +234,7 @@ export const fitScoreSchema = defineSchema({
 });
 
 /**
- * A cover letter for an opening or an application, polymorphic like `contact_links`. A table
- * of its own rather than a column on `job_openings`: `ensureTable` never alters a table that
- * already exists, so a new column would never reach a database created before it. One letter
+ * A cover letter for an opening or an application, polymorphic like `contact_links`. One letter
  * per target, which the service enforces; converting an opening re-targets its letter to the
  * application it became.
  */

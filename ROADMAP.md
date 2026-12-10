@@ -239,8 +239,7 @@ Worth doing next:
 
 A saved opening already holds the posting, and the profile holds the CV, so Claude can write
 the cover letter long before the user sits down to apply. `save_cover_letter` and
-`get_cover_letter` keep one letter per opening (in a `cover_letters` table of its own, since
-`ensureTable` never adds a column to an existing table), and `write_cover_letters` drafts one
+`get_cover_letter` keep one letter per opening (in a `cover_letters` table of its own), and `write_cover_letters` drafts one
 for every opening that lacks one, best fit first. `prepare_application` now reads the profile
 instead of asking for a CV, and saves its letter the same way.
 

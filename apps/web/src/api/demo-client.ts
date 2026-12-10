@@ -941,6 +941,13 @@ export const demoApi: typeof httpApi = {
       return fitOpening(repos, search, opening);
     }),
 
+  checkDeadlines: () =>
+    guarded(async () => {
+      throw unsupported(
+        'Checking deadlines is not available in this demo, because a page in your browser cannot read another site.',
+      );
+    }),
+
   deleteOpening: (id) =>
     guarded(async () => {
       const { repos } = await getState();

@@ -33,8 +33,9 @@ import {
   SwapOutlined,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
-import { WORK_MODE_LABELS } from '@jobtrack/shared';
+import { WORK_MODE_LABELS, deadlineStatus } from '@jobtrack/shared';
 import { useDeleteOpening, useOpening, useUpdateOpening } from '../api/hooks.js';
+import { DeadlineTag } from '../components/DeadlineTag.js';
 import { FitBadge } from '../components/FitBadge.js';
 import { OpeningDrawer } from '../components/OpeningDrawer.js';
 import { ConvertOpeningModal } from '../components/ConvertOpeningModal.js';
@@ -96,6 +97,7 @@ export function OpeningDetailPage() {
             <Link to={`/companies/${data.company.id}`}>{data.company.name}</Link>
             <Typography.Text type="secondary">{t('detail.foundOn', { date: data.savedOn })}</Typography.Text>
             <FitBadge fit={data.fit} />
+            {!data.archived && ['soon', 'expired'].includes(deadlineStatus(data)) && <DeadlineTag opening={data} />}
             {converted ? (
               <Link to={`/applications/${converted}`}>
                 <Tag color="blue">{t('detail.convertedTag')}</Tag>
@@ -152,6 +154,9 @@ export function OpeningDetailPage() {
               <Descriptions column={{ xs: 1, sm: 2 }} size="small" bordered>
                 <Descriptions.Item label={t('page.columns.company')}>{data.company.name}</Descriptions.Item>
                 <Descriptions.Item label={t('page.columns.foundOn')}>{data.savedOn}</Descriptions.Item>
+                <Descriptions.Item label={t('page.columns.deadline')}>
+                  <DeadlineTag opening={data} quiet={data.archived} />
+                </Descriptions.Item>
                 <Descriptions.Item label={t('page.columns.location')}>{data.location ?? '—'}</Descriptions.Item>
                 <Descriptions.Item label={t('drawer.workModeLabel')}>{WORK_MODE_LABELS[data.workMode]}</Descriptions.Item>
                 <Descriptions.Item label={t('page.columns.source')}>{data.sourceName ?? '—'}</Descriptions.Item>

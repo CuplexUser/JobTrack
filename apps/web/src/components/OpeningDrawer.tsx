@@ -36,6 +36,7 @@ interface FormValues {
   companyName: string;
   jobTitle: string;
   savedOn: Dayjs;
+  deadlineOn?: Dayjs | null;
   jobUrl?: string;
   location?: string;
   workMode: string;
@@ -65,6 +66,7 @@ export function OpeningDrawer({ open, onClose, opening, draft }: OpeningDrawerPr
         companyName: opening.company.name,
         jobTitle: opening.jobTitle,
         savedOn: dayjs(opening.savedOn),
+        deadlineOn: opening.deadlineOn ? dayjs(opening.deadlineOn) : null,
         jobUrl: opening.jobUrl ?? undefined,
         location: opening.location ?? undefined,
         workMode: opening.workMode,
@@ -83,6 +85,7 @@ export function OpeningDrawer({ open, onClose, opening, draft }: OpeningDrawerPr
           ? {
               companyName: draft.companyName,
               jobTitle: draft.jobTitle,
+              deadlineOn: draft.deadlineOn ? dayjs(draft.deadlineOn) : null,
               jobUrl: draft.jobUrl ?? undefined,
               location: draft.location ?? undefined,
               sourceName: draft.sourceName ?? undefined,
@@ -113,6 +116,7 @@ export function OpeningDrawer({ open, onClose, opening, draft }: OpeningDrawerPr
       salaryMax: values.salaryMax ?? null,
       salaryCurrency: values.salaryCurrency ?? null,
       notes: values.notes ?? null,
+      deadlineOn: values.deadlineOn?.format('YYYY-MM-DD') ?? null,
       ...(isEdit ? {} : { savedOn: values.savedOn.format('YYYY-MM-DD') }),
     };
 
@@ -181,11 +185,19 @@ export function OpeningDrawer({ open, onClose, opening, draft }: OpeningDrawerPr
             </Form.Item>
           </Col>
           <Col span={8}>
+            <Form.Item name="deadlineOn" label={t('drawer.deadlineLabel')}>
+              <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" />
+            </Form.Item>
+          </Col>
+          <Col span={8}>
             <Form.Item name="workMode" label={t('drawer.workModeLabel')}>
               <Select options={WORK_MODES.map((m) => ({ value: m, label: WORK_MODE_LABELS[m] }))} />
             </Form.Item>
           </Col>
-          <Col span={8}>
+        </Row>
+
+        <Row gutter={16}>
+          <Col span={24}>
             <Form.Item name="location" label={t('drawer.locationLabel')}>
               <Input placeholder={t('drawer.locationPlaceholder')} />
             </Form.Item>

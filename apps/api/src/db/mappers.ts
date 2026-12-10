@@ -162,6 +162,8 @@ export function toOpening(row: JobOpeningRow): JobOpening {
     salaryCurrency: row.salaryCurrency,
     notes: row.notes,
     savedOn: dateOnly(row.savedOn),
+    deadlineOn: row.deadlineOn ? dateOnly(row.deadlineOn) : null,
+    withdrawnOn: row.withdrawnOn ? dateOnly(row.withdrawnOn) : null,
     archived: row.archived,
     convertedApplicationId: row.convertedApplicationId,
     createdAt: iso(row.createdAt),

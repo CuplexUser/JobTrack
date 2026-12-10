@@ -11,11 +11,16 @@
  *
  * A row opens the opening's own page, where its cover letter is kept ready to copy; the
  * letter column shows at a glance which openings already have one.
+ *
+ * Openings that close within days or have closed already are warned about above the list,
+ * and can be filtered down to. Deadlines come from the posting when it states one; for saved
+ * Platsbanken ads they can be looked up again here.
  */
 
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
+  Alert,
   App as AntApp,
   Button,
   Card,
@@ -41,25 +46,32 @@ import {
   RollbackOutlined,
   SearchOutlined,
   SwapOutlined,
+  SyncOutlined,
 } from '@ant-design/icons';
 import { Trans, useTranslation } from 'react-i18next';
 import {
+  DEADLINE_SOON_DAYS,
   WORK_MODE_LABELS,
+  deadlineStatus,
   locationKey,
   matchesAnyLocation,
   normalizeText,
+  platsbankenAdId,
+  sortByDeadline,
   type OpeningListItem,
   type PostingDraft,
 } from '@jobtrack/shared';
-import { useDeleteOpening, useOpenings, useUpdateOpening } from '../api/hooks.js';
+import { useCheckDeadlines, useDeleteOpening, useOpenings, useUpdateOpening } from '../api/hooks.js';
 import { OpeningDrawer } from '../components/OpeningDrawer.js';
 import { PostingIngestModal } from '../components/PostingIngestModal.js';
+import { DeadlineTag } from '../components/DeadlineTag.js';
 import { FitBadge } from '../components/FitBadge.js';
 import { ConvertOpeningModal } from '../components/ConvertOpeningModal.js';
 import { parse, usePreference } from '../preferences.js';
 
 type OpeningsView = 'active' | 'archived';
-type OpeningsOrder = 'newest' | 'fit';
+type OpeningsOrder = 'newest' | 'deadline' | 'fit';
+type DeadlineFilter = 'soon' | 'expired';
 
 export function OpeningsPage() {
   const { t } = useTranslation('openings');
@@ -72,14 +84,22 @@ export function OpeningsPage() {
   const { data, isLoading } = useOpenings({ archived: true });
   const deleteOpening = useDeleteOpening();
   const updateOpening = useUpdateOpening();
+  const checkDeadlines = useCheckDeadlines();
 
   const [locations, setLocations] = usePreference<string[]>('filters', 'openings.locations', [], parse.strings);
-  const [order, setOrder] = usePreference<OpeningsOrder>('view', 'openings.order', 'newest', parse.oneOf(['newest', 'fit']));
+  const [order, setOrder] = usePreference<OpeningsOrder>('view', 'openings.order', 'newest', parse.oneOf(['newest', 'deadline', 'fit']));
   const [q, setQ] = usePreference<string>('filters', 'openings.q', '', parse.string);
 
   const activeOpenings = useMemo(() => (data?.openings ?? []).filter((o) => !o.archived), [data]);
   const archivedOpenings = useMemo(() => (data?.openings ?? []).filter((o) => o.archived), [data]);
   const inView = view === 'archived' ? archivedOpenings : activeOpenings;
+
+  /** Only active openings are warned about: an archived one is already dealt with. */
+  const [pickedDeadline, setDeadlineFilter] = useState<DeadlineFilter | undefined>(undefined);
+  const deadlineFilter = view === 'active' ? pickedDeadline : undefined;
+  const soonCount = activeOpenings.filter((opening) => deadlineStatus(opening) === 'soon').length;
+  const expiredCount = activeOpenings.filter((opening) => deadlineStatus(opening) === 'expired').length;
+  const hasPlatsbankenAds = activeOpenings.some((o) => o.jobUrl && platsbankenAdId(o.jobUrl) !== null);
 
   // Filtered here rather than by the API: the page already holds every opening in this
   // view, `matchesAnyLocation` is the same rule the API applies, and the search words are
@@ -88,15 +108,17 @@ export function OpeningsPage() {
     const words = normalizeText(q).split(' ').filter(Boolean);
     const matching = inView.filter((opening) => {
       if (!matchesAnyLocation(opening.location, locations)) return false;
+      if (deadlineFilter && deadlineStatus(opening) !== deadlineFilter) return false;
       if (words.length === 0) return true;
       const haystack = normalizeText(
         [opening.jobTitle, opening.company.name, opening.location, opening.notes].filter(Boolean).join(' '),
       );
       return words.every((word) => haystack.includes(word));
     });
+    if (order === 'deadline') return sortByDeadline(matching);
     // The API already scored every opening; ranking is only a different order of the same rows.
     return order === 'fit' ? [...matching].sort((a, b) => (b.fit?.score ?? -1) - (a.fit?.score ?? -1)) : matching;
-  }, [inView, locations, q, order]);
+  }, [inView, locations, q, order, deadlineFilter]);
 
   /** Fit is null on every opening when the user has not filled in a profile yet. */
   const hasProfile = inView.some((opening) => opening.fit !== null);
@@ -132,6 +154,24 @@ export function OpeningsPage() {
     }
   }
 
+  async function handleCheckDeadlines(): Promise<void> {
+    try {
+      const result = await checkDeadlines.mutateAsync();
+      if (result.checked === 0) {
+        message.warning(t('deadline.checkUnavailable'));
+        return;
+      }
+      const parts = [
+        t('deadline.checkUpdated', { count: result.updated }),
+        t('deadline.checkWithdrawn', { count: result.withdrawn }),
+        ...(result.failed > 0 ? [t('deadline.checkFailed', { count: result.failed })] : []),
+      ];
+      message.success(parts.join(' '));
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : t('deadline.checkError'));
+    }
+  }
+
   const baseColumns: ColumnsType<OpeningListItem> = [
     ...(hasProfile
       ? [{ title: t('page.columns.fit'), key: 'fit', width: 70, render: (_: unknown, row: OpeningListItem) => <FitBadge fit={row.fit} /> }]
@@ -147,6 +187,12 @@ export function OpeningsPage() {
       ),
     },
     { title: t('page.columns.foundOn'), dataIndex: 'savedOn', width: 120 },
+    {
+      title: t('page.columns.deadline'),
+      key: 'deadline',
+      width: 140,
+      render: (_, row) => <DeadlineTag opening={row} quiet={row.archived} />,
+    },
     {
       title: t('page.columns.location'),
       key: 'location',
@@ -272,6 +318,17 @@ export function OpeningsPage() {
           </Typography.Text>
         </Space>
         <Space>
+          {view === 'active' && hasPlatsbankenAds && (
+            <Tooltip title={t('deadline.checkTip')}>
+              <Button
+                icon={<SyncOutlined />}
+                loading={checkDeadlines.isPending}
+                onClick={() => void handleCheckDeadlines()}
+              >
+                {t('deadline.check')}
+              </Button>
+            </Tooltip>
+          )}
           <Button icon={<ImportOutlined />} onClick={() => setIngestOpen(true)}>
             {t('page.saveFromPosting')}
           </Button>
@@ -320,23 +377,64 @@ export function OpeningsPage() {
           optionFilterProp="value"
           options={locationOptions}
         />
-        {hasProfile ? (
-          <Segmented
-            value={order}
-            onChange={(value) => setOrder(value as OpeningsOrder)}
+        {view === 'active' && (
+          <Select<DeadlineFilter>
+            allowClear
+            placeholder={t('deadline.filterPlaceholder')}
+            style={{ minWidth: 170 }}
+            value={deadlineFilter}
+            onChange={(value?: DeadlineFilter) => setDeadlineFilter(value)}
             options={[
-              { label: t('page.sortNewest'), value: 'newest' },
-              { label: t('page.sortFit'), value: 'fit' },
+              { value: 'soon', label: t('deadline.filterSoon', { count: soonCount }) },
+              { value: 'expired', label: t('deadline.filterExpired', { count: expiredCount }) },
             ]}
           />
-        ) : (
-          inView.length > 0 && (
-            <Typography.Text type="secondary">
-              <Trans i18nKey="page.fillProfile" t={t} components={{ link: <Link to="/settings" /> }} />
-            </Typography.Text>
-          )
+        )}
+        <Segmented<OpeningsOrder>
+          // A remembered "best fit" has nothing to rank by once the profile is gone.
+          value={order === 'fit' && !hasProfile ? 'newest' : order}
+          onChange={setOrder}
+          options={[
+            { label: t('page.sortNewest'), value: 'newest' },
+            { label: t('page.sortDeadline'), value: 'deadline' },
+            ...(hasProfile ? [{ label: t('page.sortFit'), value: 'fit' as const }] : []),
+          ]}
+        />
+        {!hasProfile && inView.length > 0 && (
+          <Typography.Text type="secondary">
+            <Trans i18nKey="page.fillProfile" t={t} components={{ link: <Link to="/settings" /> }} />
+          </Typography.Text>
         )}
       </Flex>
+
+      {view === 'active' && soonCount > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          title={t('deadline.soonAlert', { count: soonCount, days: DEADLINE_SOON_DAYS })}
+          action={
+            deadlineFilter !== 'soon' && (
+              <Button size="small" onClick={() => setDeadlineFilter('soon')}>
+                {t('deadline.show')}
+              </Button>
+            )
+          }
+        />
+      )}
+      {view === 'active' && expiredCount > 0 && (
+        <Alert
+          type="error"
+          showIcon
+          title={t('deadline.expiredAlert', { count: expiredCount })}
+          action={
+            deadlineFilter !== 'expired' && (
+              <Button size="small" onClick={() => setDeadlineFilter('expired')}>
+                {t('deadline.show')}
+              </Button>
+            )
+          }
+        />
+      )}
 
       <Card size="small">
         <Table<OpeningListItem>
@@ -354,7 +452,7 @@ export function OpeningsPage() {
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
                 description={
-                  q || locations.length > 0
+                  q || locations.length > 0 || deadlineFilter
                     ? t('page.emptySearch')
                     : view === 'active'
                       ? t('page.emptyActive', { action: t('page.saveForLater') })

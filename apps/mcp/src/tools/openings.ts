@@ -40,7 +40,7 @@ export function registerOpeningTools(server: McpServer, deps: Deps): void {
     'list_openings',
     {
       description:
-        "List saved job openings: opportunities found but not yet applied to, newest first. Excludes converted/dismissed openings unless includeArchived is set. Filter with `q` (words that must all appear in the title, company, location or notes), `location` (any of several, case- and accent-insensitive contains) and `source`. When the user has a profile, each row carries `fit` (0 to 100, with the reasons that raised or lowered it); `sort: 'fit'` ranks by it and `minFit` drops weak matches. Notes come back cut to a preview; call get_opening for one in full. Each row says `hasCoverLetter`, so the ones still needing a letter are easy to find.",
+        "List saved job openings: opportunities found but not yet applied to, newest first. Excludes converted/dismissed openings unless includeArchived is set. Filter with `q` (words that must all appear in the title, company, location or notes), `location` (any of several, case- and accent-insensitive contains) and `source`. When the user has a profile, each row carries `fit` (0 to 100, with the reasons that raised or lowered it); `sort: 'fit'` ranks by it and `minFit` drops weak matches. Notes come back cut to a preview; call get_opening for one in full. `deadlineOn` is the last day to apply when it is known, and `deadlineStatus` warns when that is `soon` (3 days or less) or the opening has `expired`; `sort: 'deadline'` puts the least time left first. Each row says `hasCoverLetter`, so the ones still needing a letter are easy to find.",
       inputSchema: openingFilterSchema,
     },
     async (filter) =>

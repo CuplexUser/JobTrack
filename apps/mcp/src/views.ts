@@ -14,7 +14,15 @@
  * breadth, detail on request.
  */
 
-import type { ContactView, FitResult, JobApplicationView, JobOpeningView, Note, NoteTarget } from '@jobtrack/shared';
+import {
+  deadlineStatus,
+  type ContactView,
+  type FitResult,
+  type JobApplicationView,
+  type JobOpeningView,
+  type Note,
+  type NoteTarget,
+} from '@jobtrack/shared';
 
 /** Drop keys that carry nothing, so an unset field costs zero characters instead of six. */
 function compact<T extends object>(value: T): T {
@@ -120,6 +128,10 @@ export interface OpeningSummary {
   company: string;
   jobTitle: string;
   savedOn: string;
+  /** The last day to apply, when known. */
+  deadlineOn?: string;
+  /** Only when it calls for a warning: closing within days, or already closed or taken down. */
+  deadlineStatus?: 'soon' | 'expired';
   workMode?: string;
   location?: string;
   source?: string;
@@ -141,11 +153,14 @@ export function openingSummary(
 ): OpeningSummary {
   const notes = opening.notes ?? '';
   const truncated = notes.length > OPENING_NOTES_PREVIEW_CHARS;
+  const status = deadlineStatus(opening);
   return compact({
     id: opening.id,
     company: opening.company.name,
     jobTitle: opening.jobTitle,
     savedOn: opening.savedOn,
+    deadlineOn: opening.deadlineOn ?? undefined,
+    deadlineStatus: status === 'soon' || status === 'expired' ? status : undefined,
     workMode: opening.workMode === 'unspecified' ? undefined : opening.workMode,
     location: opening.location ?? undefined,
     source: opening.sourceName ?? undefined,

@@ -13,6 +13,7 @@
  * company cannot be identified, it comes back empty and the form asks for it.
  */
 
+import { parseDateOnly } from './periods.js';
 import { WORK_MODES, type WorkMode } from './types.js';
 
 /**
@@ -31,6 +32,8 @@ export interface PostingDraft {
   salaryCurrency: string | null;
   sourceName: string | null;
   notes: string | null;
+  /** The last day to apply, when the posting states one. */
+  deadlineOn: string | null;
 }
 
 export function emptyDraft(): PostingDraft {
@@ -45,6 +48,7 @@ export function emptyDraft(): PostingDraft {
     salaryCurrency: null,
     sourceName: null,
     notes: null,
+    deadlineOn: null,
   };
 }
 
@@ -570,6 +574,21 @@ function firstString(...values: unknown[]): string {
   return '';
 }
 
+/**
+ * The calendar day a date or timestamp names, or null when it names none. The written day is
+ * kept as it is rather than converted: "closes 2026-12-31T23:59:59" means the 31st to whoever
+ * wrote it, whatever timezone this runs in.
+ */
+function dayFrom(value: unknown): string | null {
+  const day = typeof value === 'string' ? value.trim().slice(0, 10) : '';
+  try {
+    parseDateOnly(day);
+    return day;
+  } catch {
+    return null;
+  }
+}
+
 /** One `jobLocation` entry as a readable place, or '' when it names none. */
 function placeFromEntry(entry: unknown): string {
   if (typeof entry === 'string') return clean(entry);
@@ -699,6 +718,8 @@ export function parseJsonLdBlocks(blocks: readonly string[], url?: string): Post
   draft.jobUrl = orNull(jobUrl, 2000);
   draft.sourceName = jobUrl ? sourceFromUrl(jobUrl) : null;
 
+  draft.deadlineOn = dayFrom(node.validThrough);
+
   // The posting's own `description`, which is the job ad and nothing else — no navigation,
   // no cookie banner, no "Log in" from the page it was printed on. It is HTML in nearly
   // every applicant tracking system, so it is read the way a reader would see it.
@@ -730,6 +751,14 @@ export interface PlatsbankenAd {
   workplace_model?: { label?: unknown } | null;
   workplace_address?: { municipality?: unknown; region?: unknown } | null;
   salary_description?: unknown;
+  application_deadline?: unknown;
+  /** True for an ad that was taken down but can still be read. */
+  removed?: unknown;
+}
+
+/** The last day to apply to an ad, as it states it. */
+export function platsbankenDeadline(ad: PlatsbankenAd): string | null {
+  return dayFrom(ad.application_deadline);
 }
 
 /** "Arbete på plats" / "Hybridarbete" / "Arbete på distans" -> the `WorkMode` they describe. */
@@ -764,6 +793,7 @@ export function draftFromPlatsbankenAd(ad: PlatsbankenAd, url: string): PostingD
   draft.salaryMin = salary.min;
   draft.salaryMax = salary.max;
   draft.salaryCurrency = salary.currency;
+  draft.deadlineOn = platsbankenDeadline(ad);
 
   draft.jobUrl = orNull(url, 2000);
   draft.sourceName = sourceFromUrl(url);

@@ -24,6 +24,7 @@ import type {
   Interaction,
   JobApplicationDetail,
   JobApplicationView,
+  DeadlineCheckResult,
   JobOpeningView,
   Language,
   LinkedContact,
@@ -625,6 +626,9 @@ export const httpApi = {
 
   updateOpening: (id: string, body: unknown) =>
     request<JobOpeningView>(`/api/openings/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+
+  /** Look the saved Platsbanken ads up again for their deadlines. */
+  checkDeadlines: () => request<DeadlineCheckResult>('/api/openings/check-deadlines', { method: 'POST' }),
 
   deleteOpening: (id: string) => request<void>(`/api/openings/${id}`, { method: 'DELETE' }),
 

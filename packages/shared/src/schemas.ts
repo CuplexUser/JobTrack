@@ -26,6 +26,9 @@ import { dedupeLocationTiers, duplicatePlace } from './locations.js';
 /** A calendar day. Kept as a string end to end; see periods.ts for why. */
 export const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected a YYYY-MM-DD date');
 
+/** A calendar day that may be left out or cleared. */
+const optionalDate = dateOnly.nullish().transform((v) => v ?? null);
+
 /** Trimmed free text where an empty box means "not set" rather than an empty string. */
 const optionalTrimmed = (max: number) =>
   z
@@ -220,8 +223,11 @@ export const openingFilterSchema = z.object({
   /** Same any-of contains match as the applications filter. `|`-separated in a URL. */
   location: pipeArray(z.string().max(200)),
   source: z.string().trim().max(120).optional(),
-  /** `fit` ranks by how well each opening matches the profile; newest first otherwise. */
-  sort: z.enum(['savedOn', 'fit']).optional(),
+  /**
+   * `fit` ranks by how well each opening matches the profile, `deadline` by how little time is
+   * left to apply; newest first otherwise.
+   */
+  sort: z.enum(['savedOn', 'fit', 'deadline']).optional(),
   /** Leave out openings scoring below this. Ignored when there is no profile to score against. */
   minFit: z.coerce.number().int().min(0).max(100).optional(),
 });
@@ -372,6 +378,8 @@ const jobOpeningFields = z.object({
   salaryCurrency: optionalTrimmed(8),
   notes: optionalTrimmed(20000),
   savedOn: dateOnly.optional(),
+  /** The last day to apply, when the posting states one. */
+  deadlineOn: optionalDate,
 });
 
 const salaryInOrder = (v: { salaryMin: number | null; salaryMax: number | null }) =>
@@ -404,6 +412,8 @@ export const patchJobOpeningSchema = z
     salaryCurrency: optionalTrimmed(8).optional(),
     notes: optionalTrimmed(20000).optional(),
     savedOn: dateOnly.optional(),
+    /** The last day to apply. Null clears it. */
+    deadlineOn: dateOnly.nullish(),
     archived: z.boolean().optional(),
   })
   .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update' });
@@ -512,6 +522,7 @@ export const postingDraftSchema = z
       .transform((v) => v ?? null),
     salaryCurrency: optionalTrimmed(8),
     notes: optionalTrimmed(20000),
+    deadlineOn: optionalDate,
   })
   .refine((v) => v.salaryMin === null || v.salaryMax === null || v.salaryMin <= v.salaryMax, {
     message: 'Minimum salary cannot exceed the maximum',

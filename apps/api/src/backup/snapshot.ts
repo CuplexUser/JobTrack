@@ -103,7 +103,7 @@ const DATE_FIELDS: { [K in BackupTable]: (keyof BackupRowTypes[K])[] } = {
   tagLinks: ['createdAt', 'updatedAt'],
   notes: ['createdAt', 'updatedAt'],
   statusEvents: ['occurredOn', 'createdAt', 'updatedAt'],
-  jobOpenings: ['savedOn', 'createdAt', 'updatedAt'],
+  jobOpenings: ['savedOn', 'deadlineOn', 'withdrawnOn', 'createdAt', 'updatedAt'],
   contacts: ['reconnectOn', 'connectedOn', 'createdAt', 'updatedAt'],
   interactions: ['occurredOn', 'createdAt', 'updatedAt'],
   contactLinks: ['createdAt', 'updatedAt'],
