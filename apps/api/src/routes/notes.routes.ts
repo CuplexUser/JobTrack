@@ -1,11 +1,14 @@
 import type { FastifyInstance } from 'fastify';
-import { createNoteSchema, patchNoteSchema, noteTargetSchema } from '@jobtrack/shared';
+import { createNoteSchema, notePageQuerySchema, patchNoteSchema, noteTargetSchema } from '@jobtrack/shared';
 import type { Deps } from '../deps.js';
 import { notFound } from '../lib/errors.js';
-import { createNote, deleteNote, listNotes, updateNote } from '../services/notes.service.js';
+import { createNote, deleteNote, listNotes, pageNotes, updateNote } from '../services/notes.service.js';
 
 export async function noteRoutes(app: FastifyInstance, deps: Deps): Promise<void> {
   const { repos, search } = deps;
+
+  /** The Notes page's list, a page at a time; `/api/notes` stays whole for one target's notes. */
+  app.get('/api/notes/page', async (request) => pageNotes(repos, notePageQuerySchema.parse(request.query)));
 
   app.get('/api/notes', async (request) => {
     const query = request.query as { targetType?: string; targetId?: string };

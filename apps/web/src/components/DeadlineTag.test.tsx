@@ -32,12 +32,13 @@ describe('DeadlineTag', () => {
     expect(screen.getByText('Last day')).toBeTruthy();
   });
 
-  it('tells expired and withdrawn apart', () => {
+  it('shows a passed deadline and a withdrawn ad both as expired', () => {
     render(<DeadlineTag opening={{ deadlineOn: '2026-12-09', withdrawnOn: null }} />);
     expect(screen.getByText('Expired')).toBeTruthy();
     cleanup();
     render(<DeadlineTag opening={{ deadlineOn: '2027-01-20', withdrawnOn: '2026-12-08' }} />);
-    expect(screen.getByText('Withdrawn')).toBeTruthy();
+    expect(screen.getByText('Expired')).toBeTruthy();
+    expect(screen.queryByText('Withdrawn')).toBeNull();
   });
 
   it('stays quiet about an opening that is dealt with', () => {

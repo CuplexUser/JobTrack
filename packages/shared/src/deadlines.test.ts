@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daysUntil, deadlineStatus, sortByDeadline, DEADLINE_SOON_DAYS } from './deadlines.js';
+import { compareByDeadline, daysUntil, deadlineStatus, sortByDeadline, DEADLINE_SOON_DAYS } from './deadlines.js';
 
 const TODAY = '2026-12-10';
 const opening = (deadlineOn: string | null, withdrawnOn: string | null = null) => ({ deadlineOn, withdrawnOn });
@@ -40,5 +40,14 @@ describe('sortByDeadline', () => {
       opening('2026-12-11'),
     ];
     expect(sortByDeadline(rows, TODAY)).toEqual([rows[4], rows[2], rows[1], rows[0], rows[3]]);
+  });
+});
+
+describe('compareByDeadline', () => {
+  it('orders two openings the way sortByDeadline does', () => {
+    expect(compareByDeadline(opening('2026-12-11'), opening('2027-01-15'), TODAY)).toBeLessThan(0);
+    expect(compareByDeadline(opening(null), opening('2027-01-15'), TODAY)).toBeGreaterThan(0);
+    expect(compareByDeadline(opening('2027-01-15', '2026-12-09'), opening(null), TODAY)).toBeGreaterThan(0);
+    expect(compareByDeadline(opening('2026-12-01'), opening(null, '2026-12-08'), TODAY)).toBe(0);
   });
 });

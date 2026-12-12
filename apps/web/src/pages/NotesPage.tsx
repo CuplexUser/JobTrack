@@ -4,6 +4,9 @@
  * Linking is the point — a note about an interview process belongs to the application it
  * came from, and a note about an employer belongs to the company, so both show up where
  * you would look for them rather than only in one long list.
+ *
+ * The list comes 50 notes at a time, with Load more under it, and the search runs on the server
+ * so it covers every note rather than only the pages loaded so far.
  */
 
 import { useMemo, useState } from 'react';
@@ -31,7 +34,8 @@ import {
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import type { NoteTarget, NoteWithTarget } from '@jobtrack/shared';
-import { useDeleteNote, useNotes } from '../api/hooks.js';
+import { useDeleteNote, useNotePages } from '../api/hooks.js';
+import { useDebounced } from '../hooks/useDebounced.js';
 import { NoteModal } from '../components/NoteModal.js';
 import { parse, usePreference } from '../preferences.js';
 
@@ -45,22 +49,17 @@ export function NotesPage() {
   const [editing, setEditing] = useState<NoteWithTarget | null>(null);
   const [creating, setCreating] = useState(false);
 
-  const { data, isLoading } = useNotes(scope === 'all' ? {} : { targetType: scope });
+  // One request once typing pauses, rather than one per letter.
+  const search = useDebounced(query.trim(), 300);
+  const { data, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } = useNotePages({
+    ...(scope === 'all' ? {} : { targetType: scope }),
+    ...(search ? { q: search } : {}),
+  });
   const remove = useDeleteNote();
 
-  // Keyed on `data` rather than on a `data?.notes ?? []` read outside: that fallback is a
-  // new empty array on every render, which is a dependency that never compares equal.
-  const notes = useMemo(() => {
-    const allNotes = data?.notes ?? [];
-    const needle = query.trim().toLowerCase();
-    if (!needle) return allNotes;
-    return allNotes.filter(
-      (note) =>
-        note.title.toLowerCase().includes(needle) ||
-        note.body.toLowerCase().includes(needle) ||
-        (note.targetLabel?.toLowerCase().includes(needle) ?? false),
-    );
-  }, [data, query]);
+  // Keyed on `data`: a `?? []` fallback read outside would be a new array on every render.
+  const notes = useMemo(() => (data?.pages ?? []).flatMap((page) => page.notes), [data]);
+  const total = data?.pages[0]?.total ?? 0;
 
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
@@ -102,6 +101,18 @@ export function NotesPage() {
         ) : (
           <List
             dataSource={notes}
+            loadMore={
+              <Flex vertical align="center" gap={8} style={{ marginTop: 12 }}>
+                <Typography.Text type="secondary">
+                  {t('page.showingOfTotal', { shown: notes.length, total })}
+                </Typography.Text>
+                {hasNextPage && (
+                  <Button loading={isFetchingNextPage} onClick={() => void fetchNextPage()}>
+                    {t('page.loadMore')}
+                  </Button>
+                )}
+              </Flex>
+            }
             renderItem={(note) => (
               <List.Item
                 actions={[
@@ -136,7 +147,11 @@ export function NotesPage() {
                   description={
                     <Typography.Paragraph
                       style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}
-                      ellipsis={{ rows: 3, expandable: true, symbol: 'more' }}
+                      ellipsis={{
+                        rows: 3,
+                        expandable: 'collapsible',
+                        symbol: (expanded) => t(expanded ? 'page.less' : 'page.more'),
+                      }}
                     >
                       {note.body}
                     </Typography.Paragraph>

@@ -7,7 +7,10 @@
  *
  * The Active/Archived switch surfaces openings that have been archived — either converted
  * into an application, or archived by hand (from here or the MCP tools). Archived openings
- * can be restored or deleted for good.
+ * can be restored or deleted for good, and are paged since they only accumulate.
+ *
+ * The column headers sort the list, and the three sorts used most (newest saved, closing
+ * soonest, best fit) are also one click away above it; whichever is picked is remembered.
  *
  * A row opens the opening's own page, where its cover letter is kept ready to copy; the
  * letter column shows at a glance which openings already have one.
@@ -38,7 +41,7 @@ import {
   Typography,
   theme,
 } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import type { ColumnType, ColumnsType, SortOrder } from 'antd/es/table/interface';
 import {
   FileTextOutlined,
   ImportOutlined,
@@ -58,7 +61,7 @@ import {
   matchesAnyLocation,
   normalizeText,
   platsbankenAdId,
-  sortByDeadline,
+  compareByDeadline,
   type OpeningListItem,
   type PostingDraft,
 } from '@jobtrack/shared';
@@ -69,9 +72,47 @@ import { DeadlineTag } from '../components/DeadlineTag.js';
 import { FitBadge } from '../components/FitBadge.js';
 import { ConvertOpeningModal } from '../components/ConvertOpeningModal.js';
 import { parse, usePreference } from '../preferences.js';
+import { usePagedTable } from '../hooks/usePagedTable.js';
 
 type OpeningsView = 'active' | 'archived';
-type OpeningsOrder = 'newest' | 'deadline' | 'fit';
+type SortColumn = 'fit' | 'company' | 'jobTitle' | 'savedOn' | 'deadline' | 'location' | 'source';
+/** A column and its direction, or null for the API's own order: newest saved first. */
+type OpeningsSort = { column: SortColumn; order: 'ascend' | 'descend' } | null;
+
+/** The three sorts used most, one click each above the list. */
+type SortPreset = 'newest' | 'deadline' | 'fit';
+const PRESET_SORTS: Record<SortPreset, OpeningsSort> = {
+  newest: null,
+  deadline: { column: 'deadline', order: 'ascend' },
+  fit: { column: 'fit', order: 'descend' },
+};
+
+/** The preset the sort matches, if it matches one; a sort picked from another header does not. */
+function presetOf(sort: OpeningsSort): SortPreset | undefined {
+  return (Object.keys(PRESET_SORTS) as SortPreset[]).find(
+    (preset) => JSON.stringify(PRESET_SORTS[preset]) === JSON.stringify(sort),
+  );
+}
+
+const SORT_COLUMNS: readonly SortColumn[] = ['fit', 'company', 'jobTitle', 'savedOn', 'deadline', 'location', 'source'];
+
+/**
+ * Reads the remembered sort. Older versions stored only a preset's name here ("newest",
+ * "deadline", "fit"), from before the column headers sorted too; those carry over as that preset.
+ */
+export function parseSort(stored: unknown): OpeningsSort | undefined {
+  if (stored === null) return null;
+  if (typeof stored === 'string') return stored in PRESET_SORTS ? PRESET_SORTS[stored as SortPreset] : undefined;
+  if (typeof stored !== 'object') return undefined;
+  const { column, order } = stored as Record<string, unknown>;
+  if (!SORT_COLUMNS.includes(column as SortColumn) || (order !== 'ascend' && order !== 'descend')) return undefined;
+  return { column: column as SortColumn, order };
+}
+
+/** Text that may be missing compares as empty, so those rows gather at one end. */
+function compareText(a: string | null | undefined, b: string | null | undefined): number {
+  return (a ?? '').localeCompare(b ?? '');
+}
 type DeadlineFilter = 'soon' | 'expired';
 
 export function OpeningsPage() {
@@ -88,7 +129,9 @@ export function OpeningsPage() {
   const checkDeadlines = useCheckDeadlines();
 
   const [locations, setLocations] = usePreference<string[]>('filters', 'openings.locations', [], parse.strings);
-  const [order, setOrder] = usePreference<OpeningsOrder>('view', 'openings.order', 'newest', parse.oneOf(['newest', 'deadline', 'fit']));
+  const [storedSort, setSort] = usePreference<OpeningsSort>('view', 'openings.order', null, parseSort);
+  // Archived openings pile up over time, so that list is paged; the active one stays whole.
+  const archivedPagination = usePagedTable('openings.archivedPageSize');
   const [q, setQ] = usePreference<string>('filters', 'openings.q', '', parse.string);
 
   const activeOpenings = useMemo(() => (data?.openings ?? []).filter((o) => !o.archived), [data]);
@@ -118,13 +161,32 @@ export function OpeningsPage() {
       );
       return words.every((word) => haystack.includes(word));
     });
-    if (order === 'deadline') return sortByDeadline(matching);
-    // The API already scored every opening; ranking is only a different order of the same rows.
-    return order === 'fit' ? [...matching].sort((a, b) => (b.fit?.score ?? -1) - (a.fit?.score ?? -1)) : matching;
-  }, [inView, locations, q, order, deadlineFilter]);
+    // Sorting is left to the table's column headers.
+    return matching;
+  }, [inView, locations, q, deadlineFilter]);
 
   /** Fit is null on every opening when the user has not filled in a profile yet. */
   const hasProfile = inView.some((opening) => opening.fit !== null);
+  // A remembered fit sort has nothing to rank by once the profile is gone.
+  const sort = storedSort?.column === 'fit' && !hasProfile ? null : storedSort;
+
+  /**
+   * What makes a column sortable from its header. `first` is the direction the first click
+   * gives: highest fit and newest date first read best, text A to Z. A third click goes back
+   * to the API's order, newest saved first.
+   */
+  function sortable(
+    column: SortColumn,
+    compare: (a: OpeningListItem, b: OpeningListItem) => number,
+    first: 'ascend' | 'descend' = 'ascend',
+  ): Pick<ColumnType<OpeningListItem>, 'key' | 'sorter' | 'sortOrder' | 'sortDirections'> {
+    return {
+      key: column,
+      sorter: compare,
+      sortOrder: sort?.column === column ? sort.order : null,
+      sortDirections: first === 'ascend' ? ['ascend', 'descend'] : ['descend', 'ascend'],
+    };
+  }
 
   /** The locations in this view, grouped like the applications filter, most used first. */
   const locationOptions = useMemo(() => {
@@ -157,6 +219,20 @@ export function OpeningsPage() {
     }
   }
 
+  /**
+   * Archives every opening that can no longer be applied to. Archived rather than deleted:
+   * it can be undone from Archived, and a cover letter written for one is kept.
+   */
+  async function handleArchiveExpired(): Promise<void> {
+    const results = await Promise.allSettled(
+      expiredOpenings.map((opening) => updateOpening.mutateAsync({ id: opening.id, body: { archived: true } })),
+    );
+    const archived = results.filter((result) => result.status === 'fulfilled').length;
+    if (archived > 0) message.success(t('deadline.archivedMessage', { count: archived }));
+    if (archived < results.length) message.error(t('deadline.archiveError', { count: results.length - archived }));
+    if (deadlineFilter === 'expired') setDeadlineFilter(undefined);
+  }
+
   async function handleCheckDeadlines(): Promise<void> {
     try {
       const result = await checkDeadlines.mutateAsync();
@@ -177,34 +253,57 @@ export function OpeningsPage() {
 
   const baseColumns: ColumnsType<OpeningListItem> = [
     ...(hasProfile
-      ? [{ title: t('page.columns.fit'), key: 'fit', width: 70, render: (_: unknown, row: OpeningListItem) => <FitBadge fit={row.fit} /> }]
+      ? [
+          {
+            title: t('page.columns.fit'),
+            width: 80,
+            ...sortable('fit', (a, b) => (a.fit?.score ?? -1) - (b.fit?.score ?? -1), 'descend'),
+            render: (_: unknown, row: OpeningListItem) => <FitBadge fit={row.fit} />,
+          },
+        ]
       : []),
-    { title: t('page.columns.company'), dataIndex: ['company', 'name'] },
+    {
+      title: t('page.columns.company'),
+      dataIndex: ['company', 'name'],
+      ...sortable('company', (a, b) => compareText(a.company.name, b.company.name)),
+    },
     {
       title: t('page.columns.jobTitle'),
       dataIndex: 'jobTitle',
+      ...sortable('jobTitle', (a, b) => compareText(a.jobTitle, b.jobTitle)),
       render: (jobTitle: string, row) => (
         <Link to={`/openings/${row.id}`} onClick={(event) => event.stopPropagation()}>
           {jobTitle}
         </Link>
       ),
     },
-    { title: t('page.columns.foundOn'), dataIndex: 'savedOn', width: 120 },
+    {
+      title: t('page.columns.foundOn'),
+      dataIndex: 'savedOn',
+      width: 130,
+      ...sortable('savedOn', (a, b) => compareText(a.savedOn, b.savedOn), 'descend'),
+    },
     {
       title: t('page.columns.deadline'),
-      key: 'deadline',
-      width: 140,
+      width: 150,
+      // Closing soonest first, then no deadline, then expired: the order that needs acting on.
+      ...sortable('deadline', (a, b) => compareByDeadline(a, b)),
       render: (_, row) => <DeadlineTag opening={row} quiet={row.archived} />,
     },
     {
       title: t('page.columns.location'),
-      key: 'location',
+      ...sortable('location', (a, b) => compareText(a.location, b.location)),
       render: (_, row) =>
         [row.location, WORK_MODE_LABELS[row.workMode]].filter(Boolean).join(' · ') || (
           <Typography.Text type="secondary">—</Typography.Text>
         ),
     },
-    { title: t('page.columns.source'), dataIndex: 'sourceName', render: (v: string | null) => v ?? '—' },
+    {
+      title: t('page.columns.source'),
+      dataIndex: 'sourceName',
+      ...sortable('source', (a, b) => compareText(a.sourceName, b.sourceName)),
+      render: (v: string | null) => v ?? '—',
+    },
     {
       title: (
         <Tooltip title={t('page.columns.coverLetter')}>
@@ -284,6 +383,8 @@ export function OpeningsPage() {
           <Link to={`/applications/${row.convertedApplicationId}`}>
             <Tag color="blue">{t('page.converted')}</Tag>
           </Link>
+        ) : deadlineStatus(row) === 'expired' ? (
+          <Tag>{t('deadline.expired')}</Tag>
         ) : (
           <Tag>{t('page.archivedByHand')}</Tag>
         ),
@@ -393,10 +494,11 @@ export function OpeningsPage() {
             ]}
           />
         )}
-        <Segmented<OpeningsOrder>
-          // A remembered "best fit" has nothing to rank by once the profile is gone.
-          value={order === 'fit' && !hasProfile ? 'newest' : order}
-          onChange={setOrder}
+        <Segmented<SortPreset>
+          // A sort picked from another header matches no button, so none is highlighted; an
+          // empty value does that, where `undefined` would fall back to the first button.
+          value={presetOf(sort) ?? ('' as SortPreset)}
+          onChange={(preset) => setSort(PRESET_SORTS[preset])}
           options={[
             { label: t('page.sortNewest'), value: 'newest' },
             { label: t('page.sortDeadline'), value: 'deadline' },
@@ -423,6 +525,7 @@ export function OpeningsPage() {
             openings={expiredOpenings}
             filtered={deadlineFilter === 'expired'}
             onShow={() => setDeadlineFilter('expired')}
+            onArchive={handleArchiveExpired}
           />
         </>
       )}
@@ -432,12 +535,18 @@ export function OpeningsPage() {
           rowKey="id"
           columns={view === 'archived' ? archivedColumns : activeColumns}
           dataSource={rows}
+          onChange={(_pagination, _filters, sorter) => {
+            const picked = Array.isArray(sorter) ? sorter[0] : sorter;
+            const column = picked?.columnKey as SortColumn | undefined;
+            const order: SortOrder | undefined = picked?.order;
+            setSort(column && order ? { column, order } : null);
+          }}
           onRow={(row) => ({
             onClick: () => navigate(`/openings/${row.id}`),
             style: { cursor: 'pointer' },
           })}
           loading={isLoading}
-          pagination={false}
+          pagination={view === 'archived' && archivedPagination}
           locale={{
             emptyText: (
               <Empty
@@ -487,19 +596,25 @@ export function OpeningsPage() {
  * Closing it remembers which openings it listed, so it stays closed on later visits and comes
  * back only when an opening it has not warned about yet joins the group. The ids are replaced
  * on every close, so the remembered list never outgrows the group itself.
+ *
+ * With `onArchive`, the alert also offers to archive the whole group, after asking: used for
+ * expired and withdrawn openings, which there is no reason to keep among the active ones.
  */
 export function DeadlineAlert({
   kind,
   openings,
   filtered,
   onShow,
+  onArchive,
 }: {
   kind: DeadlineFilter;
   openings: OpeningListItem[];
   filtered: boolean;
   onShow: () => void;
+  onArchive?: () => Promise<void>;
 }) {
   const { t } = useTranslation('openings');
+  const [archiving, setArchiving] = useState(false);
   const [dismissed, setDismissed] = usePreference<string[]>(
     'view',
     `openings.dismissedDeadline.${kind}`,
@@ -523,11 +638,32 @@ export function DeadlineAlert({
         onClose: () => setDismissed(openings.map((opening) => opening.id)),
       }}
       action={
-        !filtered && (
-          <Button size="small" onClick={onShow}>
-            {t('deadline.show')}
-          </Button>
-        )
+        <Space>
+          {!filtered && (
+            <Button size="small" onClick={onShow}>
+              {t('deadline.show')}
+            </Button>
+          )}
+          {onArchive && (
+            <Popconfirm
+              title={t('deadline.archiveTitle', { count: openings.length })}
+              description={t('deadline.archiveDescription')}
+              okText={t('deadline.archive')}
+              onConfirm={async () => {
+                setArchiving(true);
+                try {
+                  await onArchive();
+                } finally {
+                  setArchiving(false);
+                }
+              }}
+            >
+              <Button size="small" loading={archiving}>
+                {t('deadline.archive')}
+              </Button>
+            </Popconfirm>
+          )}
+        </Space>
       }
     />
   );

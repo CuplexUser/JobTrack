@@ -50,11 +50,14 @@ export function deadlineStatus(opening: Deadline, today: string = todayDateOnly(
  * and expired ones last of all, since nothing can be done about them.
  */
 export function sortByDeadline<T extends Deadline>(openings: readonly T[], today: string = todayDateOnly()): T[] {
+  return [...openings].sort((a, b) => compareByDeadline(a, b, today));
+}
+
+/** The order `sortByDeadline` puts openings in, as a comparator (for a sortable table column). */
+export function compareByDeadline(a: Deadline, b: Deadline, today: string = todayDateOnly()): number {
   const group = { soon: 0, open: 0, none: 1, expired: 2 } as const;
-  const key = (opening: T) => group[deadlineStatus(opening, today)];
-  return [...openings].sort((a, b) => {
-    const byGroup = key(a) - key(b);
-    if (byGroup !== 0 || key(a) !== 0) return byGroup;
-    return a.deadlineOn!.localeCompare(b.deadlineOn!);
-  });
+  const keyA = group[deadlineStatus(a, today)];
+  const keyB = group[deadlineStatus(b, today)];
+  if (keyA !== keyB || keyA !== 0) return keyA - keyB;
+  return a.deadlineOn!.localeCompare(b.deadlineOn!);
 }

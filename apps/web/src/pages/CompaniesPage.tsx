@@ -11,14 +11,13 @@ import type { CompanyWithStats } from '@jobtrack/shared';
 import { useCompanies } from '../api/hooks.js';
 import { useDebounced } from '../hooks/useDebounced.js';
 import { parse, usePreference } from '../preferences.js';
-
-const DEFAULT_PAGE_SIZE = 25;
+import { usePagedTable } from '../hooks/usePagedTable.js';
 
 export function CompaniesPage() {
   const { t } = useTranslation('companies');
   const navigate = useNavigate();
   const [search, setSearch] = usePreference('filters', 'companies.search', '', parse.string);
-  const [pageSize, setPageSize] = usePreference('view', 'companies.pageSize', DEFAULT_PAGE_SIZE, parse.pageSize);
+  const pagination = usePagedTable('companies.pageSize');
   const debounced = useDebounced(search, 300);
   const { data, isLoading } = useCompanies(debounced ? { q: debounced } : {});
 
@@ -104,16 +103,7 @@ export function CompaniesPage() {
           loading={isLoading}
           columns={columns}
           dataSource={data?.companies ?? []}
-          pagination={{
-            pageSize,
-            showSizeChanger: true,
-            // The page size is ours to hold: passing it without taking the change back
-            // pins the table to one size whatever the size changer says.
-            onChange: (_page, size) => setPageSize(size),
-            // Tidy away the bar for a short list, but only while nobody has picked a
-            // size — hiding it after a choice would leave no way to pick another.
-            hideOnSinglePage: pageSize === DEFAULT_PAGE_SIZE,
-          }}
+          pagination={pagination}
           onRow={(row) => ({
             onClick: () => navigate(`/companies/${row.id}`),
             style: { cursor: 'pointer' },

@@ -17,9 +17,7 @@ import { useDebounced } from '../hooks/useDebounced.js';
 import { useRelationshipLabel } from '../hooks/useLabels.js';
 import { ContactDrawer } from '../components/ContactDrawer.js';
 import { LinkedInImportModal } from '../components/LinkedInImportModal.js';
-import { parse, usePreference } from '../preferences.js';
-
-const DEFAULT_PAGE_SIZE = 25;
+import { usePagedTable } from '../hooks/usePagedTable.js';
 
 /**
  * A network export can run to thousands of people, and the table pages and sorts them in the
@@ -33,7 +31,7 @@ export function ContactsPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState(params.get('q') ?? '');
-  const [pageSize, setPageSize] = usePreference('view', 'people.pageSize', DEFAULT_PAGE_SIZE, parse.pageSize);
+  const pagination = usePagedTable('people.pageSize');
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
   const debounced = useDebounced(search, 300);
@@ -168,12 +166,7 @@ export function ContactsPage() {
           loading={isLoading}
           columns={columns}
           dataSource={data?.contacts ?? []}
-          pagination={{
-            pageSize,
-            showSizeChanger: true,
-            onChange: (_page, size) => setPageSize(size),
-            hideOnSinglePage: pageSize === DEFAULT_PAGE_SIZE,
-          }}
+          pagination={pagination}
           onRow={(row) => ({
             onClick: () => navigate(`/people/${row.id}`),
             style: { cursor: 'pointer' },

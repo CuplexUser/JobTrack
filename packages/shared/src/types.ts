@@ -189,6 +189,16 @@ export interface NoteWithTarget extends Note {
   targetLabel: string | null;
 }
 
+/** One page of notes, and where the next one starts. */
+export interface NotePage {
+  notes: NoteWithTarget[];
+  /** Pass back as `cursor` for the next page; null on the last one. */
+  cursor: string | null;
+  hasMore: boolean;
+  /** How many notes match, across every page. */
+  total: number;
+}
+
 export interface JobApplication {
   id: string;
   companyId: string;

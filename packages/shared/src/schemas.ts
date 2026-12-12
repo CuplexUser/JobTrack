@@ -345,6 +345,19 @@ export const patchNoteSchema = z
   })
   .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update' });
 
+/** One page of the notes list: what the Notes page asks for as it loads more. */
+export const notePageQuerySchema = z.object({
+  targetType: noteTargetSchema.optional(),
+  /** Words to find in the title, the body, or the name of what the note is attached to. */
+  q: z.string().trim().max(200).optional(),
+  /** 50, as on the applications list. */
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  /** Where the previous page ended, as that page's `cursor` gave it. */
+  cursor: z.string().optional(),
+});
+
+export type NotePageQuery = z.output<typeof notePageQuerySchema>;
+
 export const createTagSchema = z.object({
   name: z.string().trim().min(1).max(60),
   color: optionalTrimmed(30),

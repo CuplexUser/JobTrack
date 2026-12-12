@@ -53,6 +53,7 @@ import {
   linkedInImportSchema,
   monthName,
   noteTargetSchema,
+  notePageQuerySchema,
   openingFilterSchema,
   parseDateOnly,
   patchApplicationSchema,
@@ -91,7 +92,7 @@ import {
 } from '@jobtrack/api/services/applications';
 import { getCompanyWithTags, listCompanies, suggestCompanies, updateCompany } from '@jobtrack/api/services/companies';
 import { checkDuplicates, findDuplicateGroups } from '@jobtrack/api/services/duplicates';
-import { createNote, deleteNote, listNotes, updateNote } from '@jobtrack/api/services/notes';
+import { createNote, deleteNote, listNotes, pageNotes, updateNote } from '@jobtrack/api/services/notes';
 import { listTags } from '@jobtrack/api/services/tags';
 import { getDashboard } from '@jobtrack/api/services/dashboard';
 import { getStatistics } from '@jobtrack/api/services/statistics';
@@ -544,6 +545,12 @@ export const demoApi: typeof httpApi = {
       const targetType = typeof params.targetType === 'string' ? noteTargetSchema.parse(params.targetType) : undefined;
       const targetId = typeof params.targetId === 'string' ? params.targetId : undefined;
       return { notes: await listNotes(repos, { ...(targetType ? { targetType } : {}), ...(targetId ? { targetId } : {}) }) };
+    }),
+
+  pageNotes: (params = {}) =>
+    guarded(async () => {
+      const { repos } = await getState();
+      return pageNotes(repos, notePageQuerySchema.parse(params));
     }),
 
   createNote: (body) =>

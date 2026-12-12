@@ -7,7 +7,7 @@
  * reads rather than one per note.
  */
 
-import type { Note, NoteTarget, NoteWithTarget } from '@jobtrack/shared';
+import { normalizeText, type Note, type NotePage, type NotePageQuery, type NoteTarget, type NoteWithTarget } from '@jobtrack/shared';
 import type { Repos } from '../db/repos.js';
 import { toNote } from '../db/mappers.js';
 import { uniqueIds } from '../db/hydrate.js';
@@ -15,8 +15,13 @@ import { uniqueIds } from '../db/hydrate.js';
 export interface ListNotesOptions {
   targetType?: NoteTarget;
   targetId?: string;
-  search?: string;
 }
+
+/** Pinned first, then most recently updated: the order every notes list shows. */
+const NOTE_ORDER = [
+  { field: 'pinned', direction: 'desc' },
+  { field: 'updatedAt', direction: 'desc' },
+] as const;
 
 export async function listNotes(
   repos: Repos,
@@ -28,13 +33,45 @@ export async function listNotes(
 
   const rows = await repos.notes.findMany({
     ...(Object.keys(where).length > 0 ? { where: where as never } : {}),
-    orderBy: [
-      { field: 'pinned', direction: 'desc' },
-      { field: 'updatedAt', direction: 'desc' },
-    ],
+    orderBy: [...NOTE_ORDER],
   });
 
   return attachLabels(repos, rows.map(toNote));
+}
+
+/**
+ * One page of the Notes page's list, searched here rather than in the browser so a search
+ * covers every note and not only the pages loaded so far.
+ *
+ * The notes are read whole and paged by offset, like the applications list's in-memory
+ * path: a personal tracker's notes run to hundreds, and what made the page slow was sending
+ * and drawing every body, not reading the rows. Matching the name of what a note is attached
+ * to needs the labels, so a search labels every note first; without one, only the page sent
+ * is labeled.
+ */
+export async function pageNotes(repos: Repos, query: NotePageQuery): Promise<NotePage> {
+  const rows = await repos.notes.findMany({
+    ...(query.targetType ? { where: { targetType: query.targetType } as never } : {}),
+    orderBy: [...NOTE_ORDER],
+  });
+  const notes = rows.map(toNote);
+  const offset = Math.max(0, Number(query.cursor ?? 0) || 0);
+
+  const words = normalizeText(query.q ?? '').split(' ').filter(Boolean);
+  let matching: NoteWithTarget[] | null = null;
+  if (words.length > 0) {
+    matching = (await attachLabels(repos, notes)).filter((note) => {
+      const haystack = normalizeText([note.title, note.body, note.targetLabel].filter(Boolean).join(' '));
+      return words.every((word) => haystack.includes(word));
+    });
+  }
+
+  const total = matching?.length ?? notes.length;
+  const page = matching
+    ? matching.slice(offset, offset + query.limit)
+    : await attachLabels(repos, notes.slice(offset, offset + query.limit));
+  const next = offset + page.length;
+  return { notes: page, cursor: next < total ? String(next) : null, hasMore: next < total, total };
 }
 
 /**

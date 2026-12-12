@@ -43,6 +43,7 @@ import type {
   BackupStatus,
   BackupTestResult,
   GeneratedBackupKey,
+  NotePage,
   NoteWithTarget,
   PostingDraft,
   StatisticsSummary,
@@ -484,6 +485,9 @@ export const httpApi = {
 
   listNotes: (params: Record<string, unknown> = {}) =>
     request<{ notes: NoteWithTarget[] }>(`/api/notes${toQuery(params)}`),
+
+  /** The Notes page's list, a page at a time, searched across every note. */
+  pageNotes: (params: Record<string, unknown> = {}) => request<NotePage>(`/api/notes/page${toQuery(params)}`),
 
   createNote: (body: unknown) =>
     request<Note>('/api/notes', { method: 'POST', body: JSON.stringify(body) }),

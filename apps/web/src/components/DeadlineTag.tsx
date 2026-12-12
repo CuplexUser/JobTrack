@@ -21,15 +21,17 @@ export function DeadlineTag({ opening, quiet = false }: DeadlineTagProps) {
   const { deadlineOn, withdrawnOn } = opening;
   const status = quiet ? 'open' : deadlineStatus(opening);
 
+  // A passed deadline and an ad taken down early end the opening alike, so both read
+  // "Expired"; only the tooltip says which it was.
   if (status === 'expired') {
-    return withdrawnOn ? (
-      <Tooltip title={t('deadline.withdrawnTip', { date: withdrawnOn })}>
-        <Tag color="red" icon={<CloseCircleOutlined />}>
-          {t('deadline.withdrawn')}
-        </Tag>
-      </Tooltip>
-    ) : (
-      <Tooltip title={t('deadline.expiredTip', { date: deadlineOn })}>
+    return (
+      <Tooltip
+        title={
+          withdrawnOn
+            ? t('deadline.withdrawnTip', { date: withdrawnOn })
+            : t('deadline.expiredTip', { date: deadlineOn })
+        }
+      >
         <Tag color="red" icon={<CloseCircleOutlined />}>
           {t('deadline.expired')}
         </Tag>

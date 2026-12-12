@@ -161,6 +161,21 @@ export function useNotes(params: Record<string, unknown> = {}) {
 }
 
 /**
+ * The Notes page's list, a page at a time with Load more. Its key sits under `notes` like
+ * the whole lists, so a note saved or deleted anywhere refreshes it too, but apart from
+ * them: one cache entry cannot hold both a list and pages.
+ */
+export function useNotePages(params: Record<string, unknown>) {
+  return useInfiniteQuery({
+    queryKey: ['notes', 'pages', params] as const,
+    queryFn: ({ pageParam }) => api.pageNotes(pageParam ? { ...params, cursor: pageParam } : params),
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => (lastPage.hasMore ? lastPage.cursor : null),
+    placeholderData: (previous) => previous, // keep the list steady while the search changes
+  });
+}
+
+/**
  * The live duplicate check.
  *
  * Runs only once there is a company to look up — a title alone cannot be a duplicate of
