@@ -7,7 +7,7 @@
  * one component serves both detail pages.
  */
 
-import { useState } from 'react';
+import { useState, type ClipboardEvent } from 'react';
 import { App as AntApp, Button, Card, Empty, Flex, Input, Popconfirm, Skeleton, Space, Typography } from 'antd';
 import { CopyOutlined, DeleteOutlined, EditOutlined, FileTextOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -26,6 +26,42 @@ export function countWords(text: string): number {
   return trimmed === '' ? 0 : trimmed.split(/\s+/).length;
 }
 
+/**
+ * Puts plain text on the clipboard. The async Clipboard API needs a secure context, which the
+ * app is not when it is opened by LAN address over http, so a hidden textarea and the older
+ * copy command stand in there; a textarea holds no styling, so that copy is plain text too.
+ */
+export async function copyPlainText(text: string): Promise<void> {
+  if (window.isSecureContext && navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', '');
+  area.style.position = 'fixed';
+  area.style.opacity = '0';
+  document.body.appendChild(area);
+  try {
+    area.select();
+    if (!document.execCommand('copy')) throw new Error('Copy command refused');
+  } finally {
+    area.remove();
+  }
+}
+
+/**
+ * Copying a selection of the letter by hand gives plain text only. Left to the browser it
+ * would also carry the page's colors as HTML, so pasting into a light text box brought along
+ * the dark theme's light text on a dark background.
+ */
+function copySelectionAsPlainText(event: ClipboardEvent<HTMLElement>): void {
+  const selected = window.getSelection()?.toString() ?? '';
+  if (selected === '') return;
+  event.clipboardData.setData('text/plain', selected);
+  event.preventDefault();
+}
+
 export function CoverLetterCard({ targetType, targetId }: CoverLetterCardProps) {
   const { t } = useTranslation('openings');
   const { message } = AntApp.useApp();
@@ -41,7 +77,7 @@ export function CoverLetterCard({ targetType, targetId }: CoverLetterCardProps) 
   async function copy(): Promise<void> {
     if (!letter) return;
     try {
-      await navigator.clipboard.writeText(letter.body);
+      await copyPlainText(letter.body);
       message.success(t('coverLetter.copied'));
     } catch {
       message.error(t('coverLetter.copyError'));
@@ -129,13 +165,21 @@ export function CoverLetterCard({ targetType, targetId }: CoverLetterCardProps) 
         </Space>
       ) : letter ? (
         <Space direction="vertical" size={8} style={{ width: '100%' }}>
-          <Typography.Paragraph style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}>{letter.body}</Typography.Paragraph>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {t('coverLetter.meta', {
-              date: dayjs(letter.updatedAt).format('YYYY-MM-DD HH:mm'),
-              count: countWords(letter.body),
-            })}
-          </Typography.Text>
+          <Typography.Paragraph style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }} onCopy={copySelectionAsPlainText}>
+            {letter.body}
+          </Typography.Paragraph>
+          {/* A second Copy at the end of the letter, where reading it through leaves you. */}
+          <Flex justify="space-between" align="center" gap={8} wrap>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {t('coverLetter.meta', {
+                date: dayjs(letter.updatedAt).format('YYYY-MM-DD HH:mm'),
+                count: countWords(letter.body),
+              })}
+            </Typography.Text>
+            <Button size="small" icon={<CopyOutlined />} onClick={() => void copy()}>
+              {t('coverLetter.copy')}
+            </Button>
+          </Flex>
         </Space>
       ) : (
         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('coverLetter.empty')}>

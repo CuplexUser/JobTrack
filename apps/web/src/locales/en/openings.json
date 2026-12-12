@@ -59,6 +59,7 @@
   "deadline.expiredAlert_one": "{{count}} opening has expired.",
   "deadline.expiredAlert_other": "{{count}} openings have expired.",
   "deadline.show": "Show",
+  "deadline.dismiss": "Dismiss",
   "deadline.filterPlaceholder": "Any deadline",
   "deadline.filterSoon": "Closing soon ({{count}})",
   "deadline.filterExpired": "Expired ({{count}})",

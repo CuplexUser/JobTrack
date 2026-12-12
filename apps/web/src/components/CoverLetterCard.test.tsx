@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App as AntApp } from 'antd';
@@ -65,15 +65,55 @@ describe('CoverLetterCard', () => {
     expect(api.getCoverLetter).toHaveBeenCalledWith('opening', 'opening-1');
   });
 
-  it('copies the letter to the clipboard', async () => {
+  it('copies the letter to the clipboard from the header and from under the letter', async () => {
     const user = userEvent.setup();
     const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     api.getCoverLetter.mockResolvedValue({ coverLetter: letter('Dear team,\n\nHire me.') });
 
     renderCard();
-    await user.click(await screen.findByRole('button', { name: /Copy/ }));
+    const buttons = await screen.findAllByRole('button', { name: /Copy/ });
+    expect(buttons).toHaveLength(2);
+    for (const button of buttons) await user.click(button);
+    expect(writeText).toHaveBeenCalledTimes(2);
     expect(writeText).toHaveBeenCalledWith('Dear team,\n\nHire me.');
+  });
+
+  it('falls back to the copy command outside a secure context', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true });
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    let copied: string | undefined;
+    const execCommand = vi.fn(() => {
+      copied = document.querySelector('textarea')?.value;
+      return true;
+    });
+    Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true });
+    api.getCoverLetter.mockResolvedValue({ coverLetter: letter('Dear team,\n\nHire me.') });
+
+    renderCard();
+    await user.click((await screen.findAllByRole('button', { name: /Copy/ }))[0]!);
+    expect(execCommand).toHaveBeenCalledWith('copy');
+    expect(writeText).not.toHaveBeenCalled();
+    expect(copied).toBe('Dear team,\n\nHire me.');
+    expect(document.querySelector('textarea')).toBeNull();
+  });
+
+  it('copies a selection of the letter as plain text only', async () => {
+    api.getCoverLetter.mockResolvedValue({ coverLetter: letter('Dear team,\n\nHire me.') });
+    renderCard();
+    const paragraph = await screen.findByText(/Hire me\./);
+    const selection = vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => 'Hire me.' } as Selection);
+
+    const setData = vi.fn();
+    const notPrevented = fireEvent.copy(paragraph, { clipboardData: { setData } });
+
+    expect(setData).toHaveBeenCalledTimes(1);
+    expect(setData).toHaveBeenCalledWith('text/plain', 'Hire me.');
+    expect(notPrevented).toBe(false);
+    selection.mockRestore();
   });
 
   it('edits and saves the letter', async () => {

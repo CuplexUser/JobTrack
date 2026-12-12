@@ -59,6 +59,7 @@
   "deadline.expiredAlert_one": "{{count}} tjänst har gått ut.",
   "deadline.expiredAlert_other": "{{count}} tjänster har gått ut.",
   "deadline.show": "Visa",
+  "deadline.dismiss": "Stäng",
   "deadline.filterPlaceholder": "Alla slutdatum",
   "deadline.filterSoon": "Stänger snart ({{count}})",
   "deadline.filterExpired": "Utgångna ({{count}})",

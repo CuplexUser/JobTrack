@@ -13,7 +13,8 @@
  * letter column shows at a glance which openings already have one.
  *
  * Openings that close within days or have closed already are warned about above the list,
- * and can be filtered down to. Deadlines come from the posting when it states one; for saved
+ * and can be filtered down to. A warning can be closed, and stays closed until another opening
+ * joins it; the deadline filter still finds them. Deadlines come from the posting when it states one; for saved
  * Platsbanken ads they can be looked up again here.
  */
 
@@ -97,8 +98,10 @@ export function OpeningsPage() {
   /** Only active openings are warned about: an archived one is already dealt with. */
   const [pickedDeadline, setDeadlineFilter] = useState<DeadlineFilter | undefined>(undefined);
   const deadlineFilter = view === 'active' ? pickedDeadline : undefined;
-  const soonCount = activeOpenings.filter((opening) => deadlineStatus(opening) === 'soon').length;
-  const expiredCount = activeOpenings.filter((opening) => deadlineStatus(opening) === 'expired').length;
+  const soonOpenings = useMemo(() => activeOpenings.filter((o) => deadlineStatus(o) === 'soon'), [activeOpenings]);
+  const expiredOpenings = useMemo(() => activeOpenings.filter((o) => deadlineStatus(o) === 'expired'), [activeOpenings]);
+  const soonCount = soonOpenings.length;
+  const expiredCount = expiredOpenings.length;
   const hasPlatsbankenAds = activeOpenings.some((o) => o.jobUrl && platsbankenAdId(o.jobUrl) !== null);
 
   // Filtered here rather than by the API: the page already holds every opening in this
@@ -407,33 +410,21 @@ export function OpeningsPage() {
         )}
       </Flex>
 
-      {view === 'active' && soonCount > 0 && (
-        <Alert
-          type="warning"
-          showIcon
-          title={t('deadline.soonAlert', { count: soonCount, days: DEADLINE_SOON_DAYS })}
-          action={
-            deadlineFilter !== 'soon' && (
-              <Button size="small" onClick={() => setDeadlineFilter('soon')}>
-                {t('deadline.show')}
-              </Button>
-            )
-          }
-        />
-      )}
-      {view === 'active' && expiredCount > 0 && (
-        <Alert
-          type="error"
-          showIcon
-          title={t('deadline.expiredAlert', { count: expiredCount })}
-          action={
-            deadlineFilter !== 'expired' && (
-              <Button size="small" onClick={() => setDeadlineFilter('expired')}>
-                {t('deadline.show')}
-              </Button>
-            )
-          }
-        />
+      {view === 'active' && (
+        <>
+          <DeadlineAlert
+            kind="soon"
+            openings={soonOpenings}
+            filtered={deadlineFilter === 'soon'}
+            onShow={() => setDeadlineFilter('soon')}
+          />
+          <DeadlineAlert
+            kind="expired"
+            openings={expiredOpenings}
+            filtered={deadlineFilter === 'expired'}
+            onShow={() => setDeadlineFilter('expired')}
+          />
+        </>
       )}
 
       <Card size="small">
@@ -487,6 +478,58 @@ export function OpeningsPage() {
 
       <ConvertOpeningModal opening={converting} onClose={() => setConverting(null)} />
     </Space>
+  );
+}
+
+/**
+ * The warning above the list about openings closing soon or already expired.
+ *
+ * Closing it remembers which openings it listed, so it stays closed on later visits and comes
+ * back only when an opening it has not warned about yet joins the group. The ids are replaced
+ * on every close, so the remembered list never outgrows the group itself.
+ */
+export function DeadlineAlert({
+  kind,
+  openings,
+  filtered,
+  onShow,
+}: {
+  kind: DeadlineFilter;
+  openings: OpeningListItem[];
+  filtered: boolean;
+  onShow: () => void;
+}) {
+  const { t } = useTranslation('openings');
+  const [dismissed, setDismissed] = usePreference<string[]>(
+    'view',
+    `openings.dismissedDeadline.${kind}`,
+    [],
+    parse.strings,
+  );
+  const unseen = openings.some((opening) => !dismissed.includes(opening.id));
+  if (!unseen) return null;
+
+  const title =
+    kind === 'soon'
+      ? t('deadline.soonAlert', { count: openings.length, days: DEADLINE_SOON_DAYS })
+      : t('deadline.expiredAlert', { count: openings.length });
+  return (
+    <Alert
+      type={kind === 'soon' ? 'warning' : 'error'}
+      showIcon
+      title={title}
+      closable={{
+        'aria-label': t('deadline.dismiss'),
+        onClose: () => setDismissed(openings.map((opening) => opening.id)),
+      }}
+      action={
+        !filtered && (
+          <Button size="small" onClick={onShow}>
+            {t('deadline.show')}
+          </Button>
+        )
+      }
+    />
   );
 }
 
