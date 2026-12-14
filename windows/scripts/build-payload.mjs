@@ -5,7 +5,8 @@
  *
  * Installing from the registry rather than from this checkout is the point, not a shortcut: it
  * keeps the installer a repackaging of the npm release instead of a second, subtly different
- * build of it. Whatever `npm install -g jobtrack` would have given a user is what goes in the box.
+ * build of it. Whatever `npm install -g jobtrack` would have given a user is what goes in the box,
+ * with this repo's dependency `overrides` applied (see step 3).
  *
  *   node windows/scripts/build-payload.mjs --version 1.0.11 [--with-mcp [--mcp-version 1.12.0]] [--keep-dml]
  *
@@ -200,9 +201,14 @@ console.log(`  node.exe: ${mb(sizeOf(nodeExe))}`);
 // ---------------------------------------------------------------------------------------------
 step(`Installing jobtrack@${version}${withMcp ? ` + @jobtrack/mcp@${mcpVersion}` : ''}`);
 mkdirSync(appDir, { recursive: true });
+// The repo's `overrides` go along, because npm reads them only from the root of an install: the
+// patched versions they pin (exceljs's zip libraries, uuid) never reached the installer while
+// they lived only in the monorepo's package.json. This is the one way the box differs from a
+// plain `npm i -g jobtrack`, which cannot be given overrides at all.
+const { overrides } = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'));
 writeFileSync(
   join(appDir, 'package.json'),
-  `${JSON.stringify({ name: 'jobtrack-payload', private: true, version: '0.0.0', type: 'module' }, null, 2)}\n`,
+  `${JSON.stringify({ name: 'jobtrack-payload', private: true, version: '0.0.0', type: 'module', overrides }, null, 2)}\n`,
 );
 
 const specs = local ? packLocalTarballs() : [`jobtrack@${version}`, ...(withMcp ? [`@jobtrack/mcp@${mcpVersion}`] : [])];
