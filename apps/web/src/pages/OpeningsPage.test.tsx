@@ -54,9 +54,9 @@ describe('DeadlineAlert', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     fewer.unmount();
 
-    // A new one expires: the alert is back, counting the whole group.
+    // A new one expires: the alert is back, telling the new one from those already seen.
     renderAlert(openings('a', 'b', 'c'));
-    expect(screen.getByText('3 openings have expired.')).toBeTruthy();
+    expect(screen.getByText('1 more opening has expired, 3 in all.')).toBeTruthy();
   });
 
   it('archives the whole group only after asking', async () => {

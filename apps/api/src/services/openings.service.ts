@@ -14,6 +14,7 @@ import type { TxContext } from 'repolayer';
 import {
   canonicalJobUrl,
   companyKey,
+  deadlineFromText,
   displayName,
   matchesAnyLocation,
   normalizeText,
@@ -217,6 +218,11 @@ export async function createOpening(repos: Repos, data: CreateOpeningData): Prom
   const display = displayName(data.companyName);
   if (!companyKey(display)) throw new Error('Company name cannot be empty');
 
+  const savedOn = data.savedOn ?? todayDateOnly();
+  // A deadline left out is still read from the notes when they state one: a posting saved over
+  // MCP often carries "Sista ansökningsdag ..." in its text rather than in the field.
+  const deadlineOn = data.deadlineOn || deadlineFromText(data.notes, savedOn);
+
   const created = await repos.jobOpenings.withTransaction(async (_tx, ctx: TxContext) => {
     const scoped = scopedRepos(repos, ctx);
     const company = await resolveCompany(scoped, display);
@@ -232,8 +238,8 @@ export async function createOpening(repos: Repos, data: CreateOpeningData): Prom
       salaryMax: data.salaryMax,
       salaryCurrency: data.salaryCurrency,
       notes: data.notes,
-      savedOn: parseDateOnly(data.savedOn ?? todayDateOnly()),
-      deadlineOn: data.deadlineOn ? parseDateOnly(data.deadlineOn) : null,
+      savedOn: parseDateOnly(savedOn),
+      deadlineOn: deadlineOn ? parseDateOnly(deadlineOn) : null,
       withdrawnOn: null,
       archived: false,
       convertedApplicationId: null,
@@ -285,11 +291,20 @@ export async function updateOpening(
     changes.deadlineOn = patch.deadlineOn ? parseDateOnly(patch.deadlineOn) : null;
   }
   if (patch.archived !== undefined) changes.archived = patch.archived;
-  // "Withdrawn" was found out about the posting as it was. A new link or deadline overrules it.
   const before = toOpening(existing);
+  // Notes that state a deadline fill it in when the opening has none and the edit sets none.
+  let deadlineOn = patch.deadlineOn;
+  if (patch.notes !== undefined && patch.notes !== before.notes && before.deadlineOn === null && !deadlineOn) {
+    const stated = deadlineFromText(patch.notes, patch.savedOn ?? before.savedOn);
+    if (stated) {
+      changes.deadlineOn = parseDateOnly(stated);
+      deadlineOn = stated;
+    }
+  }
+  // "Withdrawn" was found out about the posting as it was. A new link or deadline overrules it.
   if (
     (patch.jobUrl !== undefined && patch.jobUrl !== before.jobUrl) ||
-    (patch.deadlineOn !== undefined && patch.deadlineOn !== before.deadlineOn)
+    (deadlineOn !== undefined && deadlineOn !== before.deadlineOn)
   ) {
     changes.withdrawnOn = null;
   }

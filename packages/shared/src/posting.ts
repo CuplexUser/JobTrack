@@ -13,6 +13,7 @@
  * company cannot be identified, it comes back empty and the form asks for it.
  */
 
+import { deadlineFromText } from './deadlines.js';
 import { parseDateOnly } from './periods.js';
 import { WORK_MODES, type WorkMode } from './types.js';
 
@@ -718,12 +719,13 @@ export function parseJsonLdBlocks(blocks: readonly string[], url?: string): Post
   draft.jobUrl = orNull(jobUrl, 2000);
   draft.sourceName = jobUrl ? sourceFromUrl(jobUrl) : null;
 
-  draft.deadlineOn = dayFrom(node.validThrough);
-
   // The posting's own `description`, which is the job ad and nothing else — no navigation,
   // no cookie banner, no "Log in" from the page it was printed on. It is HTML in nearly
   // every applicant tracking system, so it is read the way a reader would see it.
   draft.notes = postingNote(htmlToText(firstString(node.description)));
+
+  // Plenty of postings leave `validThrough` out and write the last day into the ad instead.
+  draft.deadlineOn = dayFrom(node.validThrough) ?? deadlineFromText(draft.notes);
 
   return draft;
 }
@@ -793,7 +795,7 @@ export function draftFromPlatsbankenAd(ad: PlatsbankenAd, url: string): PostingD
   draft.salaryMin = salary.min;
   draft.salaryMax = salary.max;
   draft.salaryCurrency = salary.currency;
-  draft.deadlineOn = platsbankenDeadline(ad);
+  draft.deadlineOn = platsbankenDeadline(ad) ?? deadlineFromText(note);
 
   draft.jobUrl = orNull(url, 2000);
   draft.sourceName = sourceFromUrl(url);
@@ -926,6 +928,7 @@ export function parsePostingText(text: string, url?: string): PostingDraft {
   // of site navigation that come along when the copy was made from a page rather than from
   // the posting itself.
   draft.notes = postingNote(text);
+  draft.deadlineOn = deadlineFromText(text);
 
   return draft;
 }

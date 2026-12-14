@@ -10,6 +10,7 @@
 
 import { createRepo, type Repo, type Schema } from 'repolayer';
 import type { Config, DriverName } from '../config.js';
+import { readDeadlinesFromNotesOnce } from '../services/deadlines.service.js';
 import { addMissingColumns } from './migrate.js';
 import type { RepoBundle } from './repos.js';
 import {
@@ -102,7 +103,7 @@ export async function createRepos(config: Config): Promise<RepoBundle> {
   const appSettings = await open<AppSettingRow>('app_settings', appSettingSchema);
   const coverLetters = await open<CoverLetterRow>('cover_letters', coverLetterSchema);
 
-  return {
+  const repos: RepoBundle = {
     companies,
     applications,
     tags,
@@ -138,4 +139,13 @@ export async function createRepos(config: Config): Promise<RepoBundle> {
       ]);
     },
   };
+
+  // Openings saved before deadlines were kept often state one in their notes. Worth having, but
+  // never worth failing to start over.
+  try {
+    await readDeadlinesFromNotesOnce(repos);
+  } catch (error) {
+    console.warn('[db] could not read deadlines from older openings:', error);
+  }
+  return repos;
 }

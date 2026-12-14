@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { todayDateOnly } from '@jobtrack/shared';
 import { buildApp } from '../src/app.js';
 import type { Deps } from '../src/deps.js';
-import { checkDeadlines } from '../src/services/deadlines.service.js';
+import { checkDeadlines, readDeadlinesFromNotesOnce } from '../src/services/deadlines.service.js';
 import { rankOpenings } from '../src/services/fit.service.js';
 import { createOpening, getOpening, updateOpening } from '../src/services/openings.service.js';
 import { openingInput, testDeps } from './support/repos.js';
@@ -91,6 +91,25 @@ describe('checkDeadlines', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
+  it('reads a missing deadline from the notes of an opening with no ad to look up', async () => {
+    const { id } = await createOpening(deps.repos, openingInput({ jobUrl: 'https://jobs.example.com/1' }));
+    // Saved before the notes said anything, as openings from before deadlines were kept are.
+    await deps.repos.jobOpenings.update(id, { notes: 'Sista ansökningsdag 2027-01-18.' } as never);
+    const spy = stubAds({});
+
+    expect(await checkDeadlines(deps.repos)).toEqual({ checked: 0, updated: 1, withdrawn: 0, failed: 0 });
+    expect(spy).not.toHaveBeenCalled();
+    expect((await getOpening(deps.repos, id))?.deadlineOn).toBe('2027-01-18');
+  });
+
+  it('counts an opening once when the notes and then its ad both change the deadline', async () => {
+    const { id } = await createOpening(deps.repos, openingInput({ jobUrl: adUrl('1') }));
+    await deps.repos.jobOpenings.update(id, { notes: 'Sista ansökningsdag 2027-01-18.' } as never);
+    stubAds({ 1: { body: { application_deadline: '2027-01-25' } } });
+    expect(await checkDeadlines(deps.repos)).toMatchObject({ checked: 1, updated: 1 });
+    expect((await getOpening(deps.repos, id))?.deadlineOn).toBe('2027-01-25');
+  });
+
   it('gives up when the API is down rather than trying every ad', async () => {
     for (let i = 0; i < 12; i += 1) {
       await createOpening(deps.repos, openingInput({ jobTitle: `Role ${i}`, jobUrl: adUrl(String(i)) }));
@@ -98,6 +117,40 @@ describe('checkDeadlines', () => {
     const spy = stubAds({});
     expect(await checkDeadlines(deps.repos)).toMatchObject({ checked: 0, failed: 12 });
     expect(spy).toHaveBeenCalledTimes(5);
+  });
+});
+
+describe('a deadline stated in the notes', () => {
+  it('is saved with a new opening that sets none', async () => {
+    const opening = await createOpening(deps.repos, openingInput({ notes: 'Sista ansökningsdag 2027-01-18.' }));
+    expect(opening.deadlineOn).toBe('2027-01-18');
+    const set = await createOpening(
+      deps.repos,
+      openingInput({ jobTitle: 'Set', notes: 'Sista ansökningsdag 2027-01-18.', deadlineOn: '2027-01-20' }),
+    );
+    expect(set.deadlineOn).toBe('2027-01-20');
+  });
+
+  it('fills in a missing deadline when the notes change, but not one the edit clears', async () => {
+    const { id } = await createOpening(deps.repos, openingInput({ notes: 'Nothing yet.' }));
+    // The form sends the empty date along with the notes.
+    const edited = await updateOpening(deps.repos, id, { notes: 'Apply by 13 December 2099.', deadlineOn: null });
+    expect(edited?.deadlineOn).toBe('2099-12-13');
+
+    const cleared = await updateOpening(deps.repos, id, { notes: 'Apply by 13 December 2099!', deadlineOn: null });
+    expect(cleared?.deadlineOn).toBeNull();
+  });
+
+  it('is read for older openings once, so a deadline cleared afterwards stays cleared', async () => {
+    const { id } = await createOpening(deps.repos, openingInput());
+    await deps.repos.jobOpenings.update(id, { notes: 'Sista ansökningsdag 2027-01-18.' } as never);
+
+    expect(await readDeadlinesFromNotesOnce(deps.repos)).toBe(1);
+    expect((await getOpening(deps.repos, id))?.deadlineOn).toBe('2027-01-18');
+
+    await updateOpening(deps.repos, id, { deadlineOn: null });
+    expect(await readDeadlinesFromNotesOnce(deps.repos)).toBe(0);
+    expect((await getOpening(deps.repos, id))?.deadlineOn).toBeNull();
   });
 });
 

@@ -369,6 +369,22 @@ describe('platsbankenAdId', () => {
   });
 });
 
+describe('a deadline written into the posting', () => {
+  it('is read from pasted text', () => {
+    expect(parsePostingText('Backend Engineer\nAcme\nSista ansökningsdag 2027-01-18').deadlineOn).toBe('2027-01-18');
+  });
+
+  it('is read from a JSON-LD description that has no validThrough', () => {
+    const html = `<script type="application/ld+json">${JSON.stringify({
+      '@type': 'JobPosting',
+      title: 'Engineer',
+      hiringOrganization: { name: 'Acme' },
+      description: '<p>Application deadline: 2027-01-18</p>',
+    })}</script>`;
+    expect(parseJsonLdPosting(html)?.deadlineOn).toBe('2027-01-18');
+  });
+});
+
 describe('draftFromPlatsbankenAd', () => {
   /** Trimmed down from the real `GET /ad/31477656` response, the case this was built for. */
   const AD: PlatsbankenAd = {

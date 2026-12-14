@@ -47,9 +47,12 @@ extension takes the same detour for the same reason: it cannot reach that API di
 local API rather than by inspecting the tab's DOM.
 
 That API also states the last day to apply, which is saved with the opening
-(`validThrough` is the same thing on a page with JSON-LD). `POST /api/openings/check-deadlines`
-looks up every active opening with a Platsbanken link again, to fill in deadlines that are
-missing or were extended, and to mark postings the API no longer has as withdrawn.
+(`validThrough` is the same thing on a page with JSON-LD). A posting that states its last day
+only in its text ("Sista ansökningsdag 2026-12-13", "Apply by 13 December 2026") has it read
+from there, on every route, and so does an opening saved or edited with such a date in its
+notes. `POST /api/openings/check-deadlines` reads the notes of every active opening without a
+deadline again, and looks up every one that links to a Platsbanken ad, to fill in deadlines
+that are missing or were extended, and to mark postings the API no longer has as withdrawn.
 
 **Paste the text** (`POST /api/ingest/text`) parses what you copied, with no network
 involved. Heuristics, and honest about it: the first line is usually the title, a "Title at

@@ -76,7 +76,7 @@ Keep it concise and do not change anything I have not agreed to.`),
 2. Search the sources in priority order, APIs and platforms alike, following each one's notes. Use whatever search or fetch tools you have; if you cannot reach a source, say so and move on. Search my target titles in my top-priority locations first.
 3. Call score_postings on what you found (with the description when you have it), then call check_duplicate on the best ones so you skip anything I already have.
 4. Give me a table of the ten best: company, title, location, source, fit score with its main reasons, and the link.
-5. Ask which to save. Only for the ones I pick, call capture_posting with the link, or create_opening when there is no link that can be read.`),
+5. Ask which to save. Only for the ones I pick, call capture_posting with the link, or create_opening when there is no link that can be read. For an ad found on Platsbanken, save its Platsbanken link (https://arbetsformedlingen.se/platsbanken/annonser/<id>), not the employer's application page, and put the last day to apply in deadlineOn rather than in the notes.`),
   );
 
   server.registerPrompt(

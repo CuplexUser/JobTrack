@@ -17,8 +17,9 @@
  *
  * Openings that close within days or have closed already are warned about above the list,
  * and can be filtered down to. A warning can be closed, and stays closed until another opening
- * joins it; the deadline filter still finds them. Deadlines come from the posting when it states one; for saved
- * Platsbanken ads they can be looked up again here.
+ * joins it, and then says how many are new; the deadline filter still finds them. Deadlines come from the
+ * posting when it states one, in a field or in its text. Check deadlines reads the saved text of every
+ * active opening again and looks up the Platsbanken ads they link to.
  */
 
 import { useMemo, useState } from 'react';
@@ -60,7 +61,6 @@ import {
   locationKey,
   matchesAnyLocation,
   normalizeText,
-  platsbankenAdId,
   compareByDeadline,
   type OpeningListItem,
   type PostingDraft,
@@ -145,7 +145,6 @@ export function OpeningsPage() {
   const expiredOpenings = useMemo(() => activeOpenings.filter((o) => deadlineStatus(o) === 'expired'), [activeOpenings]);
   const soonCount = soonOpenings.length;
   const expiredCount = expiredOpenings.length;
-  const hasPlatsbankenAds = activeOpenings.some((o) => o.jobUrl && platsbankenAdId(o.jobUrl) !== null);
 
   // Filtered here rather than by the API: the page already holds every opening in this
   // view, `matchesAnyLocation` is the same rule the API applies, and the search words are
@@ -236,13 +235,14 @@ export function OpeningsPage() {
   async function handleCheckDeadlines(): Promise<void> {
     try {
       const result = await checkDeadlines.mutateAsync();
-      if (result.checked === 0) {
+      // Only worth a warning when nothing came of it because Platsbanken did not answer.
+      if (result.checked === 0 && result.failed > 0 && result.updated === 0) {
         message.warning(t('deadline.checkUnavailable'));
         return;
       }
       const parts = [
         t('deadline.checkUpdated', { count: result.updated }),
-        t('deadline.checkWithdrawn', { count: result.withdrawn }),
+        ...(result.checked > 0 ? [t('deadline.checkWithdrawn', { count: result.withdrawn })] : []),
         ...(result.failed > 0 ? [t('deadline.checkFailed', { count: result.failed })] : []),
       ];
       message.success(parts.join(' '));
@@ -422,7 +422,7 @@ export function OpeningsPage() {
           </Typography.Text>
         </Space>
         <Space>
-          {view === 'active' && hasPlatsbankenAds && (
+          {view === 'active' && activeOpenings.length > 0 && (
             <Tooltip title={t('deadline.checkTip')}>
               <Button
                 icon={<SyncOutlined />}
@@ -594,7 +594,8 @@ export function OpeningsPage() {
  * The warning above the list about openings closing soon or already expired.
  *
  * Closing it remembers which openings it listed, so it stays closed on later visits and comes
- * back only when an opening it has not warned about yet joins the group. The ids are replaced
+ * back only when an opening it has not warned about yet joins the group, counting the new ones
+ * apart from the ones already seen. The ids are replaced
  * on every close, so the remembered list never outgrows the group itself.
  *
  * With `onArchive`, the alert also offers to archive the whole group, after asking: used for
@@ -621,13 +622,19 @@ export function DeadlineAlert({
     [],
     parse.strings,
   );
-  const unseen = openings.some((opening) => !dismissed.includes(opening.id));
-  if (!unseen) return null;
+  const unseen = openings.filter((opening) => !dismissed.includes(opening.id)).length;
+  if (unseen === 0) return null;
 
+  // Back after being closed: say how many are new, or the whole group seems to appear at once.
+  const total = openings.length;
   const title =
-    kind === 'soon'
-      ? t('deadline.soonAlert', { count: openings.length, days: DEADLINE_SOON_DAYS })
-      : t('deadline.expiredAlert', { count: openings.length });
+    unseen < total
+      ? kind === 'soon'
+        ? t('deadline.soonAlertMore', { count: unseen, total, days: DEADLINE_SOON_DAYS })
+        : t('deadline.expiredAlertMore', { count: unseen, total })
+      : kind === 'soon'
+        ? t('deadline.soonAlert', { count: total, days: DEADLINE_SOON_DAYS })
+        : t('deadline.expiredAlert', { count: total });
   return (
     <Alert
       type={kind === 'soon' ? 'warning' : 'error'}
