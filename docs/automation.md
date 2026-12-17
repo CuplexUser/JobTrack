@@ -46,7 +46,14 @@ hold comments about it and are not scored, with one exception: an opening withou
 may hold the ad there. **Check deadlines** adds the missing text to openings that link to a
 Platsbanken ad; for others, paste it in under **Edit**.
 
-The scoring is pure code in `packages/shared/src/fit.ts`, with the weights at the top.
+Hover over a score to see the points behind it. The weights are set under **Settings** and need
+not add up to 100: the score is the share of the available points that an opening earns, and a
+part the profile says nothing about, such as a missing salary floor, is not counted at all.
+
+The summary is compared with the ad passage by passage, and the ad's three closest passages
+count. The search model is multilingual, so an English summary matches a Swedish ad.
+
+The scoring is pure code in `packages/shared/src/fit.ts`.
 
 ### Over HTTP
 

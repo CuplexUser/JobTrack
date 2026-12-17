@@ -79,12 +79,10 @@ const MINISEARCH_OPTIONS: Options<SearchDoc> = {
  * without a floor a query for "zzzzz" comes back with the whole table ranked by accident.
  * 0.25 was not high enough in practice: short, specific queries this app sees a lot of —
  * a company name, a single word — routinely score 0.3-0.5 against completely unrelated rows
- * on all-MiniLM-L6-v2, an artifact of mean-pooling very little text (measured against this
- * app's own data: searching "sandvik" scored the real Sandvik row 0.81, then every other
- * company in the 0.28-0.42 range with nothing to do with it). 0.5 sits above that noise band
- * while still admitting genuine cross-vocabulary matches — "server-side developer" still
- * finds postings titled "Software Developer" and "Backend System Developer" at 0.5-0.57,
- * comfortably clear of the floor.
+ * an artifact of mean-pooling very little text. Measured against this app's own data with the
+ * default multilingual model: company names nobody applied to peak at 0.24-0.43 and nonsense
+ * at 0.26, while "frontend utvecklare" finds English developer roles at 0.5-0.6 and
+ * "elektriker" an Electrical Engineer at 0.59.
  */
 const SEMANTIC_FLOOR = 0.5;
 
@@ -130,7 +128,7 @@ export class SearchIndex {
    * Build the lexical index immediately, then load the model and embed in the background.
    *
    * Deliberately two phases: the API is useful the moment the lexical half is ready, and
-   * waiting on a 25 MB download before serving the first request would be a poor trade.
+   * waiting on a 130 MB download before serving the first request would be a poor trade.
    */
   async start(): Promise<void> {
     await this.rebuild();
@@ -531,11 +529,38 @@ export class SearchIndex {
   }
 }
 
-/** How many ad hoc vectors `similarityBetween` keeps before starting its cache over. */
-const AD_HOC_CACHE_LIMIT = 2000;
+/** How many ad hoc vectors `similarityBetween` keeps before starting its cache over (~15 MB). */
+const AD_HOC_CACHE_LIMIT = 10_000;
 
-/** Long text says little more to a sentence embedder past this, and costs more to embed. */
-const AD_HOC_TEXT_CHARS = 2000;
+/** Long text says little more past this, and costs more to embed. */
+const AD_HOC_TEXT_CHARS = 4000;
+
+/**
+ * Roughly the 128 tokens the model was trained on. Given a whole ad at once it averages the
+ * requirements away among the benefits and the company presentation: a .NET ad scored 0.22
+ * against a .NET profile as one text, and 0.59 by its best passages.
+ */
+const PASSAGE_CHARS = 400;
+
+/** A tail shorter than this says nothing on its own, so it joins the passage before it. */
+const MIN_PASSAGE_CHARS = 80;
+
+/** How many of a text's best passages count. One alone would reward a single lucky sentence. */
+const BEST_PASSAGES = 3;
+
+/** Split at spaces into passages of about `PASSAGE_CHARS`. Exported for the tests. */
+export function passagesOf(text: string): string[] {
+  const passages: string[] = [];
+  let rest = text.slice(0, AD_HOC_TEXT_CHARS).trim();
+  while (rest.length > PASSAGE_CHARS + MIN_PASSAGE_CHARS) {
+    const space = rest.slice(0, PASSAGE_CHARS + 1).search(/\s\S*$/);
+    const end = space > 0 ? space : PASSAGE_CHARS;
+    passages.push(rest.slice(0, end).trim());
+    rest = rest.slice(end).trim();
+  }
+  if (rest) passages.push(rest);
+  return passages;
+}
 
 /**
  * Vectors for text that is not in the index, such as a profile summary and the openings
@@ -551,28 +576,39 @@ async function similarityBetweenTexts(
 ): Promise<number[] | null> {
   if (!embedder.ready || !query.trim()) return null;
 
-  const all = [query, ...texts].map((text) => text.slice(0, AD_HOC_TEXT_CHARS));
+  const queryPassages = passagesOf(query);
+  const textPassages = texts.map(passagesOf);
+  const all = [...new Set([...queryPassages, ...textPassages.flat()])];
   const keyOf = (text: string) => `${embedder.model}:${hashText(text)}`;
-  const missing = [...new Set(all.filter((text) => !adHocVectors.has(keyOf(text))))];
 
-  if (missing.length > 0) {
-    if (adHocVectors.size + missing.length > AD_HOC_CACHE_LIMIT) adHocVectors.clear();
-    const BATCH = 32;
-    for (let i = 0; i < missing.length; i += BATCH) {
-      const batch = missing.slice(i, i + BATCH);
-      const vectors = await embedder.embed(batch);
-      batch.forEach((text, index) => {
-        const vector = vectors[index];
-        if (vector) adHocVectors.set(keyOf(text), vector);
-      });
-    }
+  let missing = all.filter((text) => !adHocVectors.has(keyOf(text)));
+  if (adHocVectors.size + missing.length > AD_HOC_CACHE_LIMIT) {
+    adHocVectors.clear();
+    missing = all;
+  }
+  const BATCH = 32;
+  for (let i = 0; i < missing.length; i += BATCH) {
+    const batch = missing.slice(i, i + BATCH);
+    const vectors = await embedder.embed(batch);
+    batch.forEach((text, index) => {
+      const vector = vectors[index];
+      if (vector) adHocVectors.set(keyOf(text), vector);
+    });
   }
 
-  const queryVector = adHocVectors.get(keyOf(all[0]!));
-  if (!queryVector) return null;
-  return all.slice(1).map((text) => {
-    const vector = adHocVectors.get(keyOf(text));
-    return vector && vector.length === queryVector.length ? cosineSimilarity(queryVector, vector) : 0;
+  const vectorsOf = (passages: readonly string[]) =>
+    passages.map((text) => adHocVectors.get(keyOf(text))).filter((vector) => vector !== undefined);
+
+  // A profile summary can be a whole CV, so each passage of the ad is held against the part
+  // of it that fits best: an ad asks for one of the things a person has done, not all of them.
+  const queryVectors = vectorsOf(queryPassages);
+  if (queryVectors.length === 0) return null;
+  return textPassages.map((passages) => {
+    const best = vectorsOf(passages)
+      .map((vector) => Math.max(...queryVectors.map((from) => cosineSimilarity(from, vector))))
+      .sort((a, b) => b - a)
+      .slice(0, BEST_PASSAGES);
+    return best.length > 0 ? best.reduce((sum, one) => sum + one, 0) / best.length : 0;
   });
 }
 

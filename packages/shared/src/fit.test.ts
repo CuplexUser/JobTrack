@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_FIT_WEIGHTS, hasFitCriteria, scoreFit, titleMatch, type FitPosting, type FitProfile } from './fit.js';
+import {
+  DEFAULT_FIT_WEIGHTS,
+  fitPoints,
+  hasFitCriteria,
+  scoreFit,
+  titleMatch,
+  usedWeights,
+  type FitPosting,
+  type FitProfile,
+} from './fit.js';
 
 const empty: FitProfile = {
   summary: null,
@@ -137,6 +146,23 @@ describe('scoreFit', () => {
     expect(flagged.reasons[0]).toMatchObject({ factor: 'excluded', effect: 'minus' });
     // Whole words only: "phpstorm" is not "php".
     expect(scoreFit(avoid, posting({ description: 'Licenses for PhpStorm.' }))!.score).toBe(100);
+  });
+
+  it('shows the points behind the score, and weighs the parts against each other', () => {
+    const wants = profile({ targetTitles: ['Backend Engineer'], locationTiers: anywhereIn('Göteborg') });
+    const heavy = { ...DEFAULT_FIT_WEIGHTS, title: 30, location: 90 };
+    const result = scoreFit(wants, posting(), null, heavy)!;
+    expect(result.reasons.map(({ factor, points, possible }) => [factor, points, possible])).toEqual([
+      ['title', 30, 30],
+      ['location', 0, 90],
+    ]);
+    expect(fitPoints(result.reasons)).toEqual({ earned: 30, possible: 120 });
+    expect(result.score).toBe(25);
+  });
+
+  it('says which weights a profile leaves unused', () => {
+    const used = usedWeights(profile({ targetTitles: ['Backend Engineer'], includeKeywords: ['C#'] }));
+    expect(Object.entries(used).filter(([, on]) => on).map(([name]) => name)).toEqual(['title', 'keywords']);
   });
 
   it('rewards wanted keywords, capped so three hits are enough for full credit', () => {

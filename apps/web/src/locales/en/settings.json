@@ -288,7 +288,10 @@
 
   "fitWeights.title": "Fit scoring",
   "fitWeights.description": "How the 0-100 fit score on the Openings page divides its points, and how strict the summary comparison is. Most people never need to change this; it exists for when the default balance does not match what actually matters to you.",
-  "fitWeights.pointsHeading": "Points out of 100 for each match",
+  "fitWeights.pointsHeading": "Points for each match",
+  "fitWeights.share": "{{share}}% of the score",
+  "fitWeights.notInProfile": "Not used: missing from your profile",
+  "fitWeights.total": "{{total}} points in all. It does not have to be 100: the score is the share of these points an opening earns, so raising one part makes the others count for less.",
   "fitWeights.fields.title": "Title match",
   "fitWeights.fields.summary": "Summary comparison",
   "fitWeights.fields.location": "Location",

@@ -288,7 +288,10 @@
 
   "fitWeights.title": "Träffpoäng",
   "fitWeights.description": "Hur 0–100-poängen på sidan Lediga tjänster delar upp sina poäng, och hur strikt sammanfattningsjämförelsen är. De flesta behöver aldrig ändra detta; det finns för när standardbalansen inte matchar det som faktiskt spelar roll för dig.",
-  "fitWeights.pointsHeading": "Poäng av 100 för varje träff",
+  "fitWeights.pointsHeading": "Poäng för varje träff",
+  "fitWeights.share": "{{share}} % av träffpoängen",
+  "fitWeights.notInProfile": "Används inte: saknas i din profil",
+  "fitWeights.total": "Totalt {{total}} poäng. Summan behöver inte bli 100: träffpoängen är andelen av dessa poäng som en tjänst får, så när en del höjs väger de andra mindre.",
   "fitWeights.fields.title": "Titelträff",
   "fitWeights.fields.summary": "Sammanfattningsjämförelse",
   "fitWeights.fields.location": "Plats",

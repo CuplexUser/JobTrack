@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RepoBundle } from '../src/db/repos.js';
-import { SearchIndex } from '../src/search/index.js';
+import { passagesOf, SearchIndex } from '../src/search/index.js';
 import { DisabledEmbedder, FakeEmbedder } from '../src/search/embedder.js';
 import { bytesToVector, readVector, vectorColumns, vectorToBytes } from '../src/search/vector-codec.js';
 import { createApplication } from '../src/services/applications.service.js';
@@ -262,5 +262,37 @@ describe('FakeEmbedder', () => {
       x.reduce((sum, value, index) => sum + value * (y[index] ?? 0), 0);
 
     expect(dot(base!, related!)).toBeGreaterThan(dot(base!, unrelated!));
+  });
+});
+
+describe('similarityBetween', () => {
+  const index = () => new SearchIndex({ repos, embedder: new FakeEmbedder(512) });
+
+  it('splits long text at spaces and keeps every word', () => {
+    const text = Array.from({ length: 200 }, (_, i) => `word${i}`).join(' ');
+    const passages = passagesOf(text);
+    expect(passages.length).toBeGreaterThan(2);
+    expect(Math.max(...passages.map((one) => one.length))).toBeLessThanOrEqual(480);
+    expect(passages.join(' ')).toBe(text);
+    expect(passagesOf('x'.repeat(1000)).join('')).toBe('x'.repeat(1000));
+    expect(passagesOf('  ')).toEqual([]);
+  });
+
+  it('finds the matching part of a long ad instead of averaging it away', async () => {
+    const profile = 'dotnet react azure typescript developer';
+    const filler = Array.from({ length: 400 }, (_, i) => `benefit${i}`).join(' ');
+    const match = Array.from({ length: 30 }, () => profile).join(' ');
+    const [long, short, unrelated] = (await index().similarityBetween(profile, [
+      `${match} ${filler}`,
+      profile,
+      filler,
+    ]))!;
+    expect(short).toBeCloseTo(1);
+    expect(long).toBeGreaterThan(0.8);
+    expect(unrelated).toBeLessThan(0.3);
+  });
+
+  it('has nothing to compare without a query', async () => {
+    expect(await index().similarityBetween(' ', ['anything'])).toBeNull();
   });
 });

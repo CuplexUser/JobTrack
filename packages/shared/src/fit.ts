@@ -67,6 +67,10 @@ export interface FitReason {
   /** Translation key `apps/web` looks up instead of `label`, to localize this reason. */
   i18nKey: string;
   i18nParams?: Record<string, string | number>;
+  /** Points this part earned, and how many it could have. The score is the share earned. */
+  points: number;
+  /** 0 for an excluded keyword, which is taken off the finished score instead. */
+  possible: number;
 }
 
 export interface FitResult {
@@ -80,8 +84,8 @@ export interface FitResult {
 /**
  * The weights `scoreFit` falls back to when none are given — same values `fitWeightsSchema`
  * (schemas.ts) defaults to, so an unset profile setting and an explicit call from a test or
- * `scorePostings` mean the same thing. MiniLM puts unrelated text pairs around 0.1 to 0.2
- * cosine similarity and a posting that matches a CV's field around 0.5 to 0.6, which is what
+ * `scorePostings` mean the same thing. The default model puts an ad from another field around
+ * 0.25 to 0.4 cosine similarity and one that matches a CV's field around 0.5 to 0.6, which is what
  * `semanticFloor`/`semanticCeiling` are stretched across.
  */
 export const DEFAULT_FIT_WEIGHTS: FitWeights = {
@@ -146,17 +150,15 @@ export function scoreFit(
   if (!hasFitCriteria(profile)) return null;
 
   const reasons: FitReason[] = [];
-  let earned = 0;
-  let possible = 0;
+  const add = (possible: number, points: number, reason: Omit<FitReason, 'points' | 'possible'>) =>
+    void reasons.push({ ...reason, points, possible });
   const text = [posting.jobTitle, postingText(posting)].filter(Boolean).join(' ');
 
   if (profile.targetTitles.length > 0) {
-    possible += weights.title;
     const best = Math.max(...profile.targetTitles.map((target) => titleMatch(posting.jobTitle, target)));
     const bestTarget = profile.targetTitles.find((target) => titleMatch(posting.jobTitle, target) === best)!;
     if (best >= 0.75) {
-      earned += weights.title * best;
-      reasons.push({
+      add(weights.title, weights.title * best, {
         factor: 'title',
         effect: 'plus',
         label: `Title matches "${bestTarget}"`,
@@ -164,8 +166,7 @@ export function scoreFit(
         i18nParams: { target: bestTarget },
       });
     } else if (best >= 0.5) {
-      earned += weights.title * best * 0.6;
-      reasons.push({
+      add(weights.title, weights.title * best * 0.6, {
         factor: 'title',
         effect: 'plus',
         label: `Title is close to "${bestTarget}"`,
@@ -173,7 +174,7 @@ export function scoreFit(
         i18nParams: { target: bestTarget },
       });
     } else {
-      reasons.push({
+      add(weights.title, 0, {
         factor: 'title',
         effect: 'minus',
         label: 'Title is not one you are looking for',
@@ -182,24 +183,22 @@ export function scoreFit(
     }
   }
 
-  if (profile.summary?.trim()) {
-    if (semanticSimilarity !== null) {
-      possible += weights.summary;
-      const share = Math.min(
-        1,
-        Math.max(0, (semanticSimilarity - weights.semanticFloor) / (weights.semanticCeiling - weights.semanticFloor)),
-      );
-      earned += weights.summary * share;
-      if (share >= 0.6) {
-        reasons.push({ factor: 'summary', effect: 'plus', label: 'Reads close to your profile', i18nKey: 'summary.close' });
-      } else if (share <= 0.2) {
-        reasons.push({ factor: 'summary', effect: 'minus', label: 'Reads far from your profile', i18nKey: 'summary.far' });
-      }
+  if (profile.summary?.trim() && semanticSimilarity !== null) {
+    const share = Math.min(
+      1,
+      Math.max(0, (semanticSimilarity - weights.semanticFloor) / (weights.semanticCeiling - weights.semanticFloor)),
+    );
+    const points = weights.summary * share;
+    if (share >= 0.6) {
+      add(weights.summary, points, { factor: 'summary', effect: 'plus', label: 'Reads close to your profile', i18nKey: 'summary.close' });
+    } else if (share <= 0.2) {
+      add(weights.summary, points, { factor: 'summary', effect: 'minus', label: 'Reads far from your profile', i18nKey: 'summary.far' });
+    } else {
+      add(weights.summary, points, { factor: 'summary', effect: 'neutral', label: 'Reads partly like your profile', i18nKey: 'summary.partly' });
     }
   }
 
   if (profile.locationTiers.some((tier) => tier.places.length > 0)) {
-    possible += weights.location;
     const where = posting.location ? locationKey(posting.location) : '';
     // The best level the posting is in wins; a level only scales the location weight, so
     // priorities never reach into the rest of the score.
@@ -210,8 +209,9 @@ export function scoreFit(
     // must never score worse for also naming a lower-priority city.
     const remoteOk = posting.workMode === 'remote' && profile.workModes.includes('remote');
     if (tier && matched && !(remoteOk && tier.share < 100)) {
-      earned += (weights.location * tier.share) / 100;
-      reasons.push(
+      add(
+        weights.location,
+        (weights.location * tier.share) / 100,
         tier.share === 100
           ? { factor: 'location', effect: 'plus', label: `In ${matched}`, i18nKey: 'location.matched', i18nParams: { place: matched } }
           : {
@@ -223,13 +223,11 @@ export function scoreFit(
             },
       );
     } else if (remoteOk) {
-      earned += weights.location;
-      reasons.push({ factor: 'location', effect: 'plus', label: 'Remote, so location does not matter', i18nKey: 'location.remote' });
+      add(weights.location, weights.location, { factor: 'location', effect: 'plus', label: 'Remote, so location does not matter', i18nKey: 'location.remote' });
     } else if (!posting.location) {
-      earned += weights.location / 2;
-      reasons.push({ factor: 'location', effect: 'neutral', label: 'Location not stated', i18nKey: 'location.notStated' });
+      add(weights.location, weights.location / 2, { factor: 'location', effect: 'neutral', label: 'Location not stated', i18nKey: 'location.notStated' });
     } else {
-      reasons.push({
+      add(weights.location, 0, {
         factor: 'location',
         effect: 'minus',
         label: `In ${posting.location}, not a place you listed`,
@@ -240,30 +238,27 @@ export function scoreFit(
   }
 
   if (profile.workModes.length > 0) {
-    possible += weights.workMode;
     if (posting.workMode === 'unspecified') {
-      earned += weights.workMode / 2;
-      reasons.push({ factor: 'workMode', effect: 'neutral', label: 'Work mode not stated', i18nKey: 'workMode.notStated' });
+      add(weights.workMode, weights.workMode / 2, { factor: 'workMode', effect: 'neutral', label: 'Work mode not stated', i18nKey: 'workMode.notStated' });
     } else if (profile.workModes.includes(posting.workMode)) {
-      earned += weights.workMode;
       const mode = capitalize(WORK_MODE_WORDS[posting.workMode]);
-      reasons.push({ factor: 'workMode', effect: 'plus', label: `${mode}, as you want`, i18nKey: 'workMode.matched', i18nParams: { mode } });
+      add(weights.workMode, weights.workMode, { factor: 'workMode', effect: 'plus', label: `${mode}, as you want`, i18nKey: 'workMode.matched', i18nParams: { mode } });
     } else {
       const mode = capitalize(WORK_MODE_WORDS[posting.workMode]);
-      reasons.push({ factor: 'workMode', effect: 'minus', label: `${mode}, which you did not pick`, i18nKey: 'workMode.mismatch', i18nParams: { mode } });
+      add(weights.workMode, 0, { factor: 'workMode', effect: 'minus', label: `${mode}, which you did not pick`, i18nKey: 'workMode.mismatch', i18nParams: { mode } });
     }
   }
 
   if (profile.salaryFloor !== null) {
-    possible += weights.salary;
     const comparable =
       !profile.salaryCurrency ||
       !posting.salaryCurrency ||
       profile.salaryCurrency.toUpperCase() === posting.salaryCurrency.toUpperCase();
     const top = posting.salaryMax ?? posting.salaryMin;
     if (top === null || !comparable) {
-      earned += weights.salary / 2;
-      reasons.push(
+      add(
+        weights.salary,
+        weights.salary / 2,
         top === null
           ? { factor: 'salary', effect: 'neutral', label: 'Salary not stated', i18nKey: 'salary.notStated' }
           : {
@@ -275,39 +270,48 @@ export function scoreFit(
             },
       );
     } else if (top < profile.salaryFloor) {
-      reasons.push({ factor: 'salary', effect: 'minus', label: 'Salary tops out below your floor', i18nKey: 'salary.belowFloor' });
+      add(weights.salary, 0, { factor: 'salary', effect: 'minus', label: 'Salary tops out below your floor', i18nKey: 'salary.belowFloor' });
     } else {
-      earned += weights.salary;
-      reasons.push({ factor: 'salary', effect: 'plus', label: 'Salary reaches your floor', i18nKey: 'salary.reachesFloor' });
+      add(weights.salary, weights.salary, { factor: 'salary', effect: 'plus', label: 'Salary reaches your floor', i18nKey: 'salary.reachesFloor' });
     }
   }
 
   if (profile.includeKeywords.length > 0) {
-    possible += weights.keywords;
     const hits = profile.includeKeywords.filter((keyword) => containsKeyword(text, keyword));
-    earned += weights.keywords * Math.min(1, hits.length / Math.min(3, profile.includeKeywords.length));
+    const points = weights.keywords * Math.min(1, hits.length / Math.min(3, profile.includeKeywords.length));
     if (hits.length > 0) {
-      reasons.push({
+      add(weights.keywords, points, {
         factor: 'keywords',
         effect: 'plus',
         label: `Mentions ${hits.join(', ')}`,
         i18nKey: 'keywords.mentions',
         i18nParams: { keywords: hits.join(', ') },
       });
+    } else {
+      add(weights.keywords, 0, {
+        factor: 'keywords',
+        effect: 'minus',
+        label: 'Mentions none of your wanted keywords',
+        i18nKey: 'keywords.none',
+      });
     }
   }
 
+  const { earned, possible } = fitPoints(reasons);
   let score = possible > 0 ? (earned / possible) * 100 : 50;
 
   const excluded = profile.excludeKeywords.filter((keyword) => containsKeyword(text, keyword));
   if (excluded.length > 0) {
-    score -= weights.excludedPenalty * excluded.length;
+    const penalty = weights.excludedPenalty * excluded.length;
+    score -= penalty;
     reasons.unshift({
       factor: 'excluded',
       effect: 'minus',
       label: `Mentions ${excluded.join(', ')}, which you want to avoid`,
       i18nKey: 'excluded.mentions',
       i18nParams: { keywords: excluded.join(', ') },
+      points: -penalty,
+      possible: 0,
     });
   }
 
@@ -315,6 +319,33 @@ export function scoreFit(
     score: Math.round(Math.min(100, Math.max(0, score))),
     reasons,
     semanticUsed: semanticSimilarity !== null,
+  };
+}
+
+/** What the parts earned together, out of what they could have; excluded keywords aside. */
+export function fitPoints(reasons: readonly Pick<FitReason, 'points' | 'possible'>[]): {
+  earned: number;
+  possible: number;
+} {
+  const counted = reasons.filter((reason) => reason.possible > 0);
+  return {
+    earned: counted.reduce((sum, reason) => sum + reason.points, 0),
+    possible: counted.reduce((sum, reason) => sum + reason.possible, 0),
+  };
+}
+
+/**
+ * The weights that count against a profile: a part the profile says nothing about is left
+ * out of the score altogether, so its points are not up for grabs.
+ */
+export function usedWeights(profile: FitProfile): Record<Exclude<FitFactor, 'excluded'>, boolean> {
+  return {
+    title: profile.targetTitles.length > 0,
+    summary: Boolean(profile.summary?.trim()),
+    location: profile.locationTiers.some((tier) => tier.places.length > 0),
+    workMode: profile.workModes.length > 0,
+    salary: profile.salaryFloor !== null,
+    keywords: profile.includeKeywords.length > 0,
   };
 }
 

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { addDays, todayDateOnly } from '@jobtrack/shared';
 import { buildApp } from '../src/app.js';
@@ -14,6 +14,7 @@ import {
   getRules,
   removeKnownLocation,
   renameKnownLocation,
+  updateFitWeights,
   updateJobSources,
   updateProfile,
   updateRules,
@@ -224,6 +225,25 @@ describe('ranking openings by fit', () => {
     const ranked = await rankOpenings(repos, deps.search, { sort: 'fit' });
     expect(ranked.every((o) => o.fit?.semanticUsed)).toBe(true);
     expect(ranked[0]!.jobTitle).toBe('Senior Backend Engineer');
+  });
+
+  it('compares an ad with the summary once, however often the weights change', async () => {
+    await updateProfile(repos, { summary: 'backend engineer', targetTitles: ['Backend Engineer'] });
+    const compare = vi.spyOn(deps.search, 'similarityBetween');
+    const [before] = await rankOpenings(repos, deps.search, { sort: 'fit' });
+    expect(compare).toHaveBeenCalledTimes(1);
+
+    await updateFitWeights(repos, { title: 90 });
+    const [after] = await rankOpenings(repos, deps.search, { sort: 'fit' });
+    expect(after!.fit!.reasons.find((reason) => reason.factor === 'title')!.possible).toBe(90);
+    expect(after!.fit!.reasons.find((reason) => reason.factor === 'summary')).toEqual(
+      before!.fit!.reasons.find((reason) => reason.factor === 'summary'),
+    );
+    expect(compare.mock.calls.slice(1).flatMap(([, texts]) => texts)).toEqual([]);
+
+    await updateProfile(repos, { summary: 'graphic designer' });
+    await rankOpenings(repos, deps.search, { sort: 'fit' });
+    expect(compare.mock.calls.at(-1)![1]).toHaveLength(3);
   });
 });
 

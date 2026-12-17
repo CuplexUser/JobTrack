@@ -3,7 +3,7 @@
  *
  * Order matters here: the database opens, the lexical index builds, the server starts
  * answering — and only then does the embedding model load, in the background. Waiting on a
- * 25 MB download before the first request would be a poor trade for a local app.
+ * 130 MB download before the first request would be a poor trade for a local app.
  */
 
 import { loadConfig, loadEnvFile } from './config.js';

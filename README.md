@@ -24,7 +24,7 @@ Open <http://localhost:5173>.
 on this machine, so both can be up at the same time.
 
 The first search after startup is keyword-only for about a minute while the embedding model
-downloads (~25 MB, once per machine). The UI says so while it happens, and everything else
+downloads (~130 MB, once per machine). The UI says so while it happens, and everything else
 works normally meanwhile.
 
 Requires **Node 24+** (`node:sqlite` is stable there; repolayer needs ≥22.5). Developed on
@@ -68,8 +68,8 @@ duplicate" for the session.
 [Reciprocal Rank Fusion](https://dl.acm.org/doi/10.1145/1571941.1572114):
 
 - **Lexical** (MiniSearch): typo-tolerant BM25. Finds `pyhton devloper`.
-- **Semantic** (all-MiniLM-L6-v2 via transformers.js, local, no API key): finds *Backend
-  Engineer* when you searched `server-side developer` — no shared words at all.
+- **Semantic** (a multilingual MiniLM via transformers.js, local, no API key): finds *Electrical
+  Engineer* when you searched `elektriker` — no shared words, or even language.
 
 Ranks are fused rather than scores, because BM25 is unbounded and cosine sits in [-1, 1];
 normalizing between them would mean inventing a conversion that is wrong in ways nobody can
@@ -85,8 +85,8 @@ posting or its text when it states one, or typed in. The list sorts by the time 
 openings that close within three days or have closed, and **Check deadlines** reads the saved
 postings again and looks up the Platsbanken ads they link to, which also finds the ones taken
 down early. The ad's text and your notes are separate fields: the ad is what the fit score reads,
-and the notes are for comments, yours or Claude's. An opening is edited on its own page,
-where one Save covers every field and the cover letter.
+and the notes are for comments, yours or Claude's. Openings and applications are edited on their
+own pages, where one Save covers every field and the cover letter.
 
 **Cover letters.** Each opening has its own page with the posting, its fit and a cover
 letter ready to copy when you apply. Claude writes the letters over MCP, from the posting and
@@ -192,7 +192,7 @@ environment wins over the file, so `PORT=3002 npm run dev` still overrides it.
 | `DB_TARGETS` | — | JSON array of *additional* named targets, see below |
 | `PORT` / `HOST` | `3001` / `127.0.0.1` | API bind address |
 | `SEMANTIC_SEARCH` | `true` | `false` skips the model entirely; search stays lexical |
-| `EMBEDDING_MODEL` | `Xenova/all-MiniLM-L6-v2` | any transformers.js feature-extraction model |
+| `EMBEDDING_MODEL` | `Xenova/paraphrase-multilingual-MiniLM-L12-v2` | any transformers.js feature-extraction model |
 | `MODEL_CACHE_DIR` | `.models` | where the ONNX model is cached; relative to the app data directory |
 | `CORS_ORIGINS` | — | extra browser origins allowed without a token, comma-separated |
 | `API_TOKEN` | generated | what a browser extension presents; kept in `data/api-token` |

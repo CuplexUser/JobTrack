@@ -66,7 +66,7 @@ const search = new SearchIndex({
 const deps: Deps = { repos, search, config };
 
 // Lexical is ready synchronously; the embedding model (if enabled) loads in the background,
-// same as the API server — a tool call answers immediately rather than blocking on a 25 MB
+// same as the API server — a tool call answers immediately rather than blocking on a 130 MB
 // download the first time this runs on a machine.
 await search.start();
 

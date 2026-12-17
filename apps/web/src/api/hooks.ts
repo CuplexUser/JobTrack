@@ -14,7 +14,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query';
-import type { BackupConfigPatch, CoverLetterTarget, KnownLocationChange } from '@jobtrack/shared';
+import type { BackupConfigPatch, CoverLetterTarget, JobApplicationDetail, KnownLocationChange } from '@jobtrack/shared';
 import { api } from './index.js';
 
 export const keys = {
@@ -226,7 +226,12 @@ export function useUpdateApplication() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: unknown }) => api.updateApplication(id, body),
-    onSuccess: () => invalidateApplicationScope(client),
+    onSuccess: (updated, { id }) => {
+      // Shown at once, so leaving the editor does not flash the old values. The history and
+      // the notes are not in the reply and come with the refetch.
+      client.setQueryData<JobApplicationDetail>(keys.application(id), (old) => (old ? { ...old, ...updated } : old));
+      invalidateApplicationScope(client);
+    },
   });
 }
 
@@ -268,7 +273,10 @@ export function useSaveNote() {
   return useMutation({
     mutationFn: ({ id, body }: { id?: string; body: unknown }) =>
       id ? api.updateNote(id, body) : api.createNote(body),
-    onSuccess: () => {
+    onSuccess: (saved) => {
+      client.setQueriesData<JobApplicationDetail>({ queryKey: ['application'] }, (old) =>
+        old ? { ...old, notes: old.notes.map((note) => (note.id === saved.id ? saved : note)) } : old,
+      );
       void client.invalidateQueries({ queryKey: ['notes'] });
       void client.invalidateQueries({ queryKey: ['application'] });
       void client.invalidateQueries({ queryKey: ['search'] });

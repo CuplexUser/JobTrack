@@ -14,11 +14,11 @@ import dayjs from 'dayjs';
 import type { PostingDraft } from '@jobtrack/shared';
 import { useCreateOpening } from '../api/hooks.js';
 import { ApiError } from '../api/client.js';
+import { showFieldErrors } from '../hooks/usePageEdit.js';
 import {
   OpeningDescriptionField,
   OpeningDetailsFields,
   OpeningNotesField,
-  showFieldErrors,
   toPayload,
   type OpeningFormValues,
 } from './OpeningForm.js';

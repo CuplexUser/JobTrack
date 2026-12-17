@@ -4,6 +4,7 @@
   "title.mismatch": "Title is not one you are looking for",
 
   "summary.close": "Reads close to your profile",
+  "summary.partly": "Reads partly like your profile",
   "summary.far": "Reads far from your profile",
 
   "location.matched": "In {{place}}",
@@ -22,7 +23,12 @@
   "salary.reachesFloor": "Salary reaches your floor",
 
   "keywords.mentions": "Mentions {{keywords}}",
+  "keywords.none": "Mentions none of your wanted keywords",
   "excluded.mentions": "Mentions {{keywords}}, which you want to avoid",
+
+  "points": "({{points}} of {{possible}})",
+  "penalty": "(-{{points}} off the score)",
+  "total": "{{points}} of {{possible}} points",
 
   "semanticPending": "Your summary is not compared yet while the search model loads."
 }

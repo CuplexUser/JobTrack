@@ -2,7 +2,7 @@
  * Text -> vector.
  *
  * Declared as an interface with several implementations for one reason: tests (and the
- * client-side demo build) must never download a 25 MB ONNX model, and the app must keep
+ * client-side demo build) must never download a 130 MB ONNX model, and the app must keep
  * working on a machine where the model cannot be loaded at all. Everything downstream
  * depends on `Embedder`, so swapping in a deterministic fake is a constructor argument
  * rather than a mocking framework.
@@ -10,6 +10,12 @@
  * The real implementation, `TransformersEmbedder`, lives in `transformers-embedder.ts`
  * instead of here — see that file's header for why the split matters.
  */
+
+/**
+ * Trained to put the same meaning close together across some fifty languages. An English-only
+ * model scored a Swedish .NET ad as unrelated to an English .NET profile.
+ */
+export const DEFAULT_EMBEDDING_MODEL = 'Xenova/paraphrase-multilingual-MiniLM-L12-v2';
 
 export interface Embedder {
   /** Model identifier, stored on each vector so a model change invalidates old rows. */

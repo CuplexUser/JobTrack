@@ -7,12 +7,11 @@
  */
 
 import { useMemo } from 'react';
-import { AutoComplete, Col, DatePicker, Form, Input, InputNumber, Row, Select, type FormInstance } from 'antd';
+import { AutoComplete, Col, DatePicker, Form, Input, InputNumber, Row, Select } from 'antd';
 import { useTranslation } from 'react-i18next';
 import dayjs, { type Dayjs } from 'dayjs';
 import { WORK_MODES, WORK_MODE_LABELS, type JobOpeningView } from '@jobtrack/shared';
 import { useCompanySuggestions } from '../api/hooks.js';
-import type { ApiError } from '../api/client.js';
 
 const MAX_TEXT = 20000;
 
@@ -67,25 +66,6 @@ export function toPayload(values: OpeningFormValues) {
     notes: text(values.notes),
     deadlineOn: values.deadlineOn?.format('YYYY-MM-DD') ?? null,
   };
-}
-
-export type OpeningPayload = ReturnType<typeof toPayload>;
-
-/** The fields of `after` that differ from `before`. */
-export function changedFields(before: OpeningPayload, after: OpeningPayload): Partial<OpeningPayload> {
-  return Object.fromEntries(
-    Object.entries(after).filter(([key, value]) => value !== before[key as keyof OpeningPayload]),
-  );
-}
-
-/** Show each server-side problem under the field it is about. */
-export function showFieldErrors(form: FormInstance<OpeningFormValues>, error: ApiError): void {
-  form.setFields(
-    error.fieldErrors.map((issue) => ({
-      name: issue.path.split('.') as unknown as keyof OpeningFormValues,
-      errors: [issue.message],
-    })),
-  );
 }
 
 export function OpeningDetailsFields({ savedOnLocked = false }: { savedOnLocked?: boolean }) {

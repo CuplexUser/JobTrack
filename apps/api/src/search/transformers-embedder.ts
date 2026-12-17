@@ -1,5 +1,5 @@
 /**
- * The real embedder: all-MiniLM-L6-v2 through transformers.js, running on onnxruntime-node.
+ * The real embedder: a sentence model through transformers.js, running on onnxruntime-node.
  *
  * Kept in its own module, separate from `embedder.ts`'s `DisabledEmbedder`/`FakeEmbedder`,
  * for one reason: its `@huggingface/transformers` import (below) pulls in onnxruntime's
@@ -13,7 +13,7 @@
  * off", never an unhandled rejection that takes the process with it.
  */
 
-import type { Embedder } from './embedder.js';
+import { DEFAULT_EMBEDDING_MODEL, type Embedder } from './embedder.js';
 
 export class TransformersEmbedder implements Embedder {
   readonly model: string;
@@ -59,6 +59,9 @@ export class TransformersEmbedder implements Embedder {
       // that sits idle all day.
       const extractor = await transformers.pipeline('feature-extraction', this.model, {
         session_options: { enableCpuMemArena: false },
+        // The full-precision file is 470 MB against 120 MB, for rankings that come out the
+        // same. Only for the default: a model set by hand may not be published in this form.
+        ...(this.model === DEFAULT_EMBEDDING_MODEL ? { dtype: 'q8' as const } : {}),
       });
       this.#extractor = extractor as never;
 

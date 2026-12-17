@@ -4,6 +4,7 @@
   "title.mismatch": "Titeln är ingen du söker efter",
 
   "summary.close": "Ligger nära din profil",
+  "summary.partly": "Liknar delvis din profil",
   "summary.far": "Ligger långt från din profil",
 
   "location.matched": "I {{place}}",
@@ -22,7 +23,12 @@
   "salary.reachesFloor": "Lönen når ditt golv",
 
   "keywords.mentions": "Nämner {{keywords}}",
+  "keywords.none": "Nämner inga av dina önskade nyckelord",
   "excluded.mentions": "Nämner {{keywords}}, vilket du vill undvika",
+
+  "points": "({{points}} av {{possible}})",
+  "penalty": "(-{{points}} från poängen)",
+  "total": "{{points}} av {{possible}} poäng",
 
   "semanticPending": "Din profiltext jämförs inte än medan sökmodellen laddas."
 }

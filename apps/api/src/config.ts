@@ -16,6 +16,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadDbTargets, readActiveTargetName, type DriverName } from './db/targets.js';
 import { resolveApiToken } from './lib/api-token.js';
+import { DEFAULT_EMBEDDING_MODEL } from './search/embedder.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 /** apps/api/src -> repo root */
@@ -33,11 +34,11 @@ export interface Config {
   port: number;
   /** Where transformers.js caches the ONNX model, so it downloads once per machine. */
   modelCacheDir: string;
-  /** The embedding model. Small, good, and public-domain-ish enough to vendor a cache of. */
+  /** The embedding model. Multilingual, so a Swedish ad and an English profile can be compared. */
   embeddingModel: string;
   /**
    * Turning this off skips loading the ONNX model entirely and leaves search purely
-   * lexical. Useful in tests and on machines that would rather not spend the 25 MB.
+   * lexical. Useful in tests and on machines that would rather not spend the 130 MB.
    */
   semanticSearchEnabled: boolean;
   /** Every target `.env` defines — driver kind only, never a file path or connection string. */
@@ -140,7 +141,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     host: env.HOST ?? '127.0.0.1',
     port: Number(env.PORT ?? 3001),
     modelCacheDir: resolve(dataDir, env.MODEL_CACHE_DIR ?? '.models'),
-    embeddingModel: env.EMBEDDING_MODEL ?? 'Xenova/all-MiniLM-L6-v2',
+    embeddingModel: env.EMBEDDING_MODEL ?? DEFAULT_EMBEDDING_MODEL,
     semanticSearchEnabled: env.SEMANTIC_SEARCH !== 'false',
     dbTargets: targets.map((t) => ({ name: t.name, driver: t.driver })),
     activeDbTarget: active.name,

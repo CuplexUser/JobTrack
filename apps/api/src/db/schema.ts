@@ -235,6 +235,12 @@ export const fitScoreSchema = defineSchema({
   reasons: { type: 'json' },
   semanticUsed: { type: 'boolean', column: 'semantic_used' },
   fingerprint: { type: 'string' },
+  /**
+   * How close the ad reads to the profile summary, with a hash of the two texts. By far the
+   * slowest part of a score, kept so that a change of weights or keywords need not repeat it.
+   */
+  similarity: { type: 'number', nullable: true },
+  similarityKey: { type: 'string', nullable: true, column: 'similarity_key' },
   ...timestampFields,
 });
 

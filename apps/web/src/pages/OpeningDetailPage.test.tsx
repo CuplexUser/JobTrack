@@ -70,6 +70,9 @@ async function editFrom(user: ReturnType<typeof userEvent.setup>, id: string): P
   await user.click(card(id).getByRole('button', { name: /Edit/ }));
 }
 
+// Typing into a page this size takes seconds when the whole suite runs at once.
+vi.setConfig({ testTimeout: 20_000 });
+
 beforeAll(async () => {
   await i18n.changeLanguage('en');
 });

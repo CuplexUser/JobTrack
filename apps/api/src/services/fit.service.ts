@@ -49,24 +49,22 @@ function toScorable({ deadlineOn: _deadlineOn, withdrawnOn: _withdrawnOn, ...ope
   return { ...opening, companyName: opening.company.name };
 }
 
-async function scoreAgainst(
+/** What a posting says about itself, as compared with the profile summary. */
+function comparedText(posting: ScorablePosting): string {
+  return [posting.jobTitle, posting.companyName, postingText(posting)].filter(Boolean).join('. ');
+}
+
+/** How close each posting reads to the profile summary; null without one, or without the model. */
+async function similaritiesTo(
   profile: FitProfile,
-  weights: FitWeights,
   search: SimilaritySource,
   postings: readonly ScorablePosting[],
-): Promise<(FitResult | null)[]> {
-  if (!hasFitCriteria(profile)) return postings.map(() => null);
-
-  // What a posting says about itself: the title carries the most, the ad's text the rest.
-  const similarities =
+): Promise<(number | null)[]> {
+  const compared =
     profile.summary && search && postings.length > 0
-      ? await search.similarityBetween(
-          profile.summary,
-          postings.map((posting) => [posting.jobTitle, posting.companyName, postingText(posting)].filter(Boolean).join('. ')),
-        )
+      ? await search.similarityBetween(profile.summary, postings.map(comparedText))
       : null;
-
-  return postings.map((posting, index) => scoreFit(profile, posting, similarities?.[index] ?? null, weights));
+  return postings.map((_, index) => compared?.[index] ?? null);
 }
 
 /**
@@ -79,8 +77,17 @@ export async function scorePostings(
   postings: readonly ScorablePosting[],
 ): Promise<(FitResult | null)[]> {
   const [profile, weights] = await Promise.all([getProfile(repos), getFitWeights(repos)]);
-  return scoreAgainst(profile, weights, search, postings);
+  if (!hasFitCriteria(profile)) return postings.map(() => null);
+  const similarities = await similaritiesTo(profile, search, postings);
+  return postings.map((posting, index) => scoreFit(profile, posting, similarities[index]!, weights));
 }
+
+/**
+ * Raised whenever the same opening, profile and weights would score differently than before,
+ * so scores stored by an earlier release are replaced. 2: the multilingual model, ads compared
+ * by passage, and the points behind each reason.
+ */
+const SCORING_VERSION = 2;
 
 /**
  * Everything that decided a stored fit score, so a cached row can be trusted without
@@ -92,7 +99,7 @@ export async function scorePostings(
  * can hold a CV, is hashed once rather than once per opening.
  */
 function fitFingerprinter(profile: FitProfile, weights: FitWeights): (posting: ScorablePosting) => string {
-  const criteria = hashText(JSON.stringify([profile, weights]));
+  const criteria = hashText(JSON.stringify([SCORING_VERSION, profile, weights]));
   return (posting) => `${criteria}:${hashText(JSON.stringify(posting))}`;
 }
 
@@ -144,16 +151,22 @@ async function scoreOpenings(
   });
 
   if (stale.length > 0) {
-    const fresh = await scoreAgainst(
-      profile,
-      weights,
-      search,
-      stale.map(({ opening }) => toScorable(opening)),
-    );
+    const similarityKeyOf = (opening: JobOpeningView) =>
+      hashText(JSON.stringify([SCORING_VERSION, profile.summary, comparedText(toScorable(opening))]));
+    const keys = stale.map(({ opening }) => similarityKeyOf(opening));
+    const similarities = stale.map(({ opening }, i) => {
+      const row = storedByOpeningId.get(opening.id);
+      return row?.similarityKey === keys[i] ? (row?.similarity ?? null) : null;
+    });
+    const unknown = stale.flatMap(({ opening }, i) => (similarities[i] === null ? [{ i, opening }] : []));
+    const compared = await similaritiesTo(profile, search, unknown.map(({ opening }) => toScorable(opening)));
+    unknown.forEach(({ i }, at) => (similarities[i] = compared[at]!));
 
     await Promise.all(
       stale.map(async ({ index, opening, fingerprint }, i) => {
-        const fit = fresh[i]!;
+        const similarity = similarities[i]!;
+        // Never null: whether there is a profile to score against was settled above.
+        const fit = scoreFit(profile, toScorable(opening), similarity, weights)!;
         results[index] = fit;
         const existing = storedByOpeningId.get(opening.id);
         const payload = {
@@ -162,6 +175,8 @@ async function scoreOpenings(
           reasons: fit.reasons,
           semanticUsed: fit.semanticUsed,
           fingerprint,
+          similarity,
+          similarityKey: similarity === null ? null : keys[i]!,
         };
         if (existing) {
           await repos.fitScores.update(existing.id, payload as never);

@@ -6,7 +6,7 @@
 import { Space, Tag, Tooltip, Typography } from 'antd';
 import { CheckCircleOutlined, CloseCircleOutlined, MinusCircleOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
-import type { FitResult } from '@jobtrack/shared';
+import { fitPoints, type FitResult } from '@jobtrack/shared';
 
 function colorFor(score: number): string {
   if (score >= 70) return 'green';
@@ -15,8 +15,11 @@ function colorFor(score: number): string {
 }
 
 export function FitBadge({ fit }: { fit: FitResult | null }) {
-  const { t } = useTranslation('fit');
+  const { t, i18n } = useTranslation('fit');
   if (!fit) return null;
+
+  const points = (value: number) => value.toLocaleString(i18n.language, { maximumFractionDigits: 1 });
+  const total = fitPoints(fit.reasons);
 
   const details = (
     <Space direction="vertical" size={2}>
@@ -29,9 +32,19 @@ export function FitBadge({ fit }: { fit: FitResult | null }) {
           ) : (
             <MinusCircleOutlined />
           )}
-          <span>{t(reason.i18nKey, reason.i18nParams ?? {})}</span>
+          <span>
+            {t(reason.i18nKey, reason.i18nParams ?? {})}{' '}
+            <span style={{ opacity: 0.75, whiteSpace: 'nowrap' }}>
+              {reason.possible > 0
+                ? t('points', { points: points(reason.points), possible: points(reason.possible) })
+                : t('penalty', { points: points(-reason.points) })}
+            </span>
+          </span>
         </Space>
       ))}
+      {total.possible > 0 && (
+        <strong>{t('total', { points: points(total.earned), possible: points(total.possible) })}</strong>
+      )}
       {!fit.semanticUsed && (
         <Typography.Text style={{ color: 'inherit', opacity: 0.75, fontSize: 12 }}>
           {t('semanticPending')}

@@ -2,15 +2,14 @@
  * One saved opening in full: the posting, how well it fits, and its cover letter.
  *
  * Everything on it is edited in place. Edit, on the page or on any one card, turns all of the
- * fields into inputs, the letter included, and one Save stores them. Only what was changed is
- * sent, so a field Claude rewrote over MCP in the meantime is not put back to its old value.
+ * fields into inputs, the letter included, and one Save stores them; see `usePageEdit`.
  *
  * The page exists so that applying is one place: open the posting, copy the letter Claude
  * wrote for it, then convert the opening. Once converted, the letter has moved to the
  * application, and the card here shows it from there, so it is still what was sent.
  */
 
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   App as AntApp,
@@ -28,7 +27,6 @@ import {
   Space,
   Tag,
   Typography,
-  theme,
 } from 'antd';
 import {
   ArrowLeftOutlined,
@@ -36,33 +34,23 @@ import {
   EditOutlined,
   LinkOutlined,
   RollbackOutlined,
-  SaveOutlined,
   SwapOutlined,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { WORK_MODE_LABELS, deadlineStatus } from '@jobtrack/shared';
-import {
-  useCoverLetter,
-  useDeleteOpening,
-  useOpening,
-  useSaveCoverLetter,
-  useUpdateOpening,
-} from '../api/hooks.js';
-import { ApiError } from '../api/client.js';
+import { useDeleteOpening, useOpening, useUpdateOpening } from '../api/hooks.js';
+import { usePageEdit, type EditFocus } from '../hooks/usePageEdit.js';
 import { DeadlineTag } from '../components/DeadlineTag.js';
 import { FitBadge } from '../components/FitBadge.js';
 import {
   OpeningDescriptionField,
   OpeningDetailsFields,
   OpeningNotesField,
-  changedFields,
-  showFieldErrors,
   toFormValues,
   toPayload,
   type OpeningFormValues,
-  type OpeningPayload,
 } from '../components/OpeningForm.js';
-import { useReportUnsaved } from '../components/UnsavedChanges.js';
+import { PageEditActions, PageEditBar } from '../components/PageEditBar.js';
 import { ConvertOpeningModal } from '../components/ConvertOpeningModal.js';
 import { CoverLetterCard } from '../components/CoverLetterCard.js';
 
@@ -80,18 +68,6 @@ function LongText({ text, empty }: { text: string | null; empty: string }) {
   );
 }
 
-/** The height of the app's own sticky header, which the page's Save bar stops under. */
-const APP_HEADER_HEIGHT = 64;
-
-/** The card whose text box gets the cursor when editing starts from it, by element id. */
-type TextCard = 'opening-notes' | 'opening-description' | 'cover-letter';
-
-/** What was stored when editing began, to tell what the user changed. */
-interface Baseline {
-  opening: OpeningPayload;
-  letter: string;
-}
-
 export function OpeningDetailPage() {
   const { id } = useParams<{ id: string }>();
   // Keyed, so moving from one opening to another never carries half-made edits along.
@@ -100,55 +76,38 @@ export function OpeningDetailPage() {
 
 function OpeningDetail({ id }: { id: string | undefined }) {
   const { t } = useTranslation('openings');
-  const { token } = theme.useToken();
   const navigate = useNavigate();
   const location = useLocation();
   const { message } = AntApp.useApp();
   const { data, isLoading, isError } = useOpening(id);
   const remove = useDeleteOpening();
   const update = useUpdateOpening();
-  const saveLetter = useSaveCoverLetter();
   const [converting, setConverting] = useState(false);
 
   // Once converted, the letter belongs to the application.
-  const letterType = data?.convertedApplicationId ? 'application' : 'opening';
-  const letterId = data ? (data.convertedApplicationId ?? data.id) : undefined;
-  const { data: letter, isLoading: letterLoading } = useCoverLetter(letterType, letterId);
+  const converted = data?.convertedApplicationId ?? null;
+  const letterType = converted ? 'application' : 'opening';
+  const letterId = converted ?? data?.id;
 
   const [form] = Form.useForm<OpeningFormValues>();
-  const [baseline, setBaseline] = useState<Baseline | null>(null);
-  const [letterDraft, setLetterDraft] = useState('');
-  const [focused, setFocused] = useState<TextCard | null>(null);
-  const editing = baseline !== null;
-  const watched = Form.useWatch((values: OpeningFormValues) => values, { form, preserve: true });
-  const letterChanged = editing && letterDraft.trim() !== baseline.letter.trim();
-  const dirty =
-    editing &&
-    (letterChanged ||
-      (watched !== undefined && Object.keys(changedFields(baseline.opening, toPayload(watched))).length > 0));
-  useReportUnsaved(dirty);
+  const edit = usePageEdit({
+    form,
+    toPayload,
+    send: async (changes) => void (await update.mutateAsync({ id: id!, body: changes })),
+    letterType,
+    letterId,
+    savedMessage: t('detail.updatedMessage'),
+  });
+  const { editing } = edit;
 
-  function startEditing(card: TextCard | null = null): void {
-    if (!data || letterLoading) return;
-    const values = toFormValues(data);
-    form.setFieldsValue(values);
-    setLetterDraft(letter?.body ?? '');
-    setFocused(card);
-    setBaseline({ opening: toPayload(values), letter: letter?.body ?? '' });
+  function startEditing(focus?: EditFocus): void {
+    if (data) edit.start(toFormValues(data), focus);
   }
-
-  useEffect(() => {
-    if (!editing || !focused) return;
-    const box = document.querySelector<HTMLTextAreaElement>(`#${focused} textarea`);
-    box?.focus();
-    // Notes are mostly added to; the long texts are better opened at their start.
-    if (focused === 'opening-notes') box?.setSelectionRange(box.value.length, box.value.length);
-  }, [editing, focused]);
 
   // Edit in the list comes here asking to start right away. The request is dropped from the
   // history entry once honored, so coming back to the page later does not open it again.
   const editRequested = (location.state as { edit?: boolean } | null)?.edit === true;
-  const ready = data !== undefined && !letterLoading;
+  const { ready } = edit;
   useEffect(() => {
     if (!editRequested || !ready) return;
     // oxlint-disable-next-line react/set-state-in-effect -- the navigation is the event asking for it
@@ -176,9 +135,6 @@ function OpeningDetail({ id }: { id: string | undefined }) {
   }
   if (isLoading || !data) return <Skeleton active paragraph={{ rows: 10 }} />;
 
-  const converted = data.convertedApplicationId;
-  const saving = update.isPending || saveLetter.isPending;
-
   async function restore(): Promise<void> {
     if (!id) return;
     try {
@@ -189,54 +145,17 @@ function OpeningDetail({ id }: { id: string | undefined }) {
     }
   }
 
-  async function handleSave(): Promise<void> {
-    // Enter in a field submits too, even while an earlier save is still running.
-    if (!id || !letterId || !baseline || saving) return;
-    if (letterChanged && letterDraft.trim() === '') {
-      message.warning(t('coverLetter.emptyError'));
-      return;
-    }
-    const opening = toPayload(form.getFieldsValue(true) as OpeningFormValues);
-    const changes = changedFields(baseline.opening, opening);
-    try {
-      if (Object.keys(changes).length > 0) {
-        await update.mutateAsync({ id, body: changes });
-        // Should the letter fail below, saving again only has the letter left to send.
-        setBaseline({ ...baseline, opening });
-      }
-      if (letterChanged) await saveLetter.mutateAsync({ targetType: letterType, id: letterId, body: letterDraft });
-      setBaseline(null);
-      message.success(t('detail.updatedMessage'));
-    } catch (error) {
-      if (error instanceof ApiError && error.fieldErrors.length > 0) {
-        showFieldErrors(form, error);
-        message.error(t('drawer.validationError'));
-      } else {
-        message.error(error instanceof Error ? error.message : t('drawer.saveError'));
-      }
-    }
-  }
-
-  const editButton = (card: TextCard | null) =>
+  const editButton = (focus?: EditFocus) =>
     editing ? null : (
-      <Button size="small" icon={<EditOutlined />} disabled={letterLoading} onClick={() => startEditing(card)}>
+      <Button size="small" icon={<EditOutlined />} disabled={!edit.ready} onClick={() => startEditing(focus)}>
         {t('page.edit')}
       </Button>
     );
 
-  // Kept in view while editing: the fields run longer than the screen.
-  const editingBar: CSSProperties = {
-    position: 'sticky',
-    top: APP_HEADER_HEIGHT,
-    zIndex: 5,
-    paddingBlock: 12,
-    background: token.colorBgLayout,
-  };
-
   return (
-    // Not a Space: that boxes each child in, and the sticky bar could not leave its box.
+    // Not a Space: `PageEditBar` could not stick inside one.
     <Flex vertical gap={16}>
-      <Flex justify="space-between" align="flex-start" wrap gap={12} style={editing ? editingBar : undefined}>
+      <PageEditBar editing={editing}>
         <Space direction="vertical" size={4}>
           <Button type="link" icon={<ArrowLeftOutlined />} style={{ padding: 0 }} onClick={() => navigate('/openings')}>
             {t('detail.back')}
@@ -266,23 +185,7 @@ function OpeningDetail({ id }: { id: string | undefined }) {
             </Button>
           )}
           {editing ? (
-            <>
-              <Popconfirm
-                title={t('detail.discardTitle')}
-                okText={t('detail.discard')}
-                okButtonProps={{ danger: true }}
-                cancelText={t('detail.keepEditing')}
-                disabled={!dirty}
-                onConfirm={() => setBaseline(null)}
-              >
-                <Button disabled={saving} onClick={dirty ? undefined : () => setBaseline(null)}>
-                  {t('detail.cancel')}
-                </Button>
-              </Popconfirm>
-              <Button type="primary" icon={<SaveOutlined />} loading={saving} disabled={!dirty} onClick={() => form.submit()}>
-                {t('detail.save')}
-              </Button>
-            </>
+            <PageEditActions edit={edit} form={form} />
           ) : (
             <>
               {converted ? (
@@ -298,7 +201,7 @@ function OpeningDetail({ id }: { id: string | undefined }) {
                   {t('page.convert')}
                 </Button>
               )}
-              <Button icon={<EditOutlined />} disabled={letterLoading} onClick={() => startEditing()}>
+              <Button icon={<EditOutlined />} disabled={!ready} onClick={() => startEditing()}>
                 {t('page.edit')}
               </Button>
               <Popconfirm
@@ -318,13 +221,13 @@ function OpeningDetail({ id }: { id: string | undefined }) {
             </>
           )}
         </Space>
-      </Flex>
+      </PageEditBar>
 
-      <Form form={form} layout="vertical" requiredMark="optional" onFinish={() => void handleSave()}>
+      <Form form={form} layout="vertical" requiredMark="optional" onFinish={() => void edit.save()}>
         <Row gutter={[16, 16]}>
           <Col xs={24} lg={14}>
             <Space direction="vertical" size={16} style={{ width: '100%' }}>
-              <Card title={t('detail.details')} extra={editButton(null)}>
+              <Card title={t('detail.details')} extra={editButton()}>
                 {editing ? (
                   <OpeningDetailsFields savedOnLocked />
                 ) : (
@@ -358,7 +261,7 @@ function OpeningDetail({ id }: { id: string | undefined }) {
                 )}
               </Card>
 
-              <Card id="opening-notes" title={t('detail.notes')} extra={editButton('opening-notes')}>
+              <Card id="opening-notes" title={t('detail.notes')} extra={editButton({ id: 'opening-notes', caret: 'end' })}>
                 {editing ? (
                   <OpeningNotesField bare />
                 ) : (
@@ -369,7 +272,7 @@ function OpeningDetail({ id }: { id: string | undefined }) {
               <Card
                 id="opening-description"
                 title={t('detail.description')}
-                extra={editButton('opening-description')}
+                extra={editButton({ id: 'opening-description' })}
               >
                 {editing ? (
                   <OpeningDescriptionField bare />
@@ -383,12 +286,10 @@ function OpeningDetail({ id }: { id: string | undefined }) {
           <Col xs={24} lg={10}>
             <CoverLetterCard
               targetType={letterType}
-              targetId={converted ?? data.id}
-              pageEdit={{
-                draft: editing ? letterDraft : null,
-                onChange: setLetterDraft,
-                onStart: () => startEditing('cover-letter'),
-              }}
+              targetId={letterId ?? data.id}
+              draft={edit.letterDraft}
+              onChange={edit.setLetterDraft}
+              onEdit={() => startEditing({ id: 'cover-letter' })}
             />
           </Col>
         </Row>

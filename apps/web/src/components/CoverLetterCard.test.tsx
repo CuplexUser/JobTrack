@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ComponentProps } from 'react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App as AntApp } from 'antd';
@@ -9,7 +10,6 @@ import { CoverLetterCard, countWords } from './CoverLetterCard.js';
 
 const api = vi.hoisted(() => ({
   getCoverLetter: vi.fn(),
-  saveCoverLetter: vi.fn(),
   deleteCoverLetter: vi.fn(),
 }));
 vi.mock('../api/index.js', () => ({ api }));
@@ -25,12 +25,19 @@ function letter(body: string): CoverLetter {
   };
 }
 
-function renderCard() {
+function renderCard(over: Partial<ComponentProps<typeof CoverLetterCard>> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <AntApp>
-        <CoverLetterCard targetType="opening" targetId="opening-1" />
+        <CoverLetterCard
+          targetType="opening"
+          targetId="opening-1"
+          draft={null}
+          onChange={vi.fn()}
+          onEdit={vi.fn()}
+          {...over}
+        />
       </AntApp>
     </QueryClientProvider>,
   );
@@ -116,18 +123,20 @@ describe('CoverLetterCard', () => {
     selection.mockRestore();
   });
 
-  it('edits and saves the letter', async () => {
+  it('hands editing to the page', async () => {
     const user = userEvent.setup();
+    const onEdit = vi.fn();
+    const onChange = vi.fn();
     api.getCoverLetter.mockResolvedValue({ coverLetter: letter('First draft') });
-    api.saveCoverLetter.mockResolvedValue({ coverLetter: letter('Second draft') });
 
-    renderCard();
+    const shown = renderCard({ onEdit });
     await user.click(await screen.findByRole('button', { name: /Edit/ }));
-    const box = screen.getByRole('textbox', { name: 'Cover letter' });
-    await user.clear(box);
-    await user.type(box, 'Second draft');
-    await user.click(screen.getByRole('button', { name: /Save/ }));
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    shown.unmount();
 
-    await waitFor(() => expect(api.saveCoverLetter).toHaveBeenCalledWith('opening', 'opening-1', 'Second draft'));
+    renderCard({ draft: 'First draft', onChange });
+    await user.type(await screen.findByRole('textbox', { name: 'Cover letter' }), '!');
+    expect(onChange).toHaveBeenCalledWith('First draft!');
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });
