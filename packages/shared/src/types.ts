@@ -249,6 +249,9 @@ export interface JobOpening {
   salaryMin: number | null;
   salaryMax: number | null;
   salaryCurrency: string | null;
+  /** The text of the ad itself. What the fit score reads. */
+  description: string | null;
+  /** What the user, or an assistant, has to say about the opening. Not the ad. */
   notes: string | null;
   savedOn: string;
   /** The last day to apply, when the posting states one. */

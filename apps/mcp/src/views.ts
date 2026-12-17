@@ -118,8 +118,8 @@ export function noteSummary(note: Note & { targetLabel?: string | null }): NoteS
 }
 
 /**
- * How much of an opening's notes a list row carries. Captured openings keep the whole
- * posting text in `notes`, which is exactly what makes a list of them too big to return.
+ * How much of an opening's notes a list row carries. The ad itself is never in one: a whole
+ * posting per row is exactly what makes a list too big to return.
  */
 export const OPENING_NOTES_PREVIEW_CHARS = 300;
 
@@ -140,6 +140,8 @@ export interface OpeningSummary {
   notes?: string;
   /** Present only when `notes` was cut. Call `get_opening` for the rest. */
   notesTruncated?: boolean;
+  /** Present only when the ad's text was never saved, so the fit rests on little. */
+  missingDescription?: true;
   archived?: boolean;
   convertedApplicationId?: string;
   /** 0 to 100 against the user's profile, with the reasons; absent when there is no profile. */
@@ -168,6 +170,7 @@ export function openingSummary(
     jobUrl: opening.jobUrl ?? undefined,
     notes: notes ? (truncated ? `${notes.slice(0, OPENING_NOTES_PREVIEW_CHARS)}…` : notes) : undefined,
     notesTruncated: truncated ? true : undefined,
+    missingDescription: opening.description ? undefined : true,
     archived: opening.archived ? true : undefined,
     convertedApplicationId: opening.convertedApplicationId ?? undefined,
     fit: opening.fit ? fitSummary(opening.fit) : undefined,

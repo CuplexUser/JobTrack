@@ -144,6 +144,8 @@ export const jobOpeningSchema = defineSchema({
   salaryMin: { type: 'integer', nullable: true, column: 'salary_min' },
   salaryMax: { type: 'integer', nullable: true, column: 'salary_max' },
   salaryCurrency: { type: 'string', nullable: true, column: 'salary_currency' },
+  /** The text of the ad. Null on openings saved before it was kept apart from the notes. */
+  description: { type: 'string', nullable: true },
   notes: { type: 'string', nullable: true },
   savedOn: { type: 'date', column: 'saved_on' },
   /** The last day to apply. Null when the posting states none. */

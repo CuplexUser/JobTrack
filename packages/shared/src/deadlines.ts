@@ -26,6 +26,8 @@ export interface DeadlineCheckResult {
   updated: number;
   /** Openings newly found to be taken down. */
   withdrawn: number;
+  /** Openings saved without the ad's text that now have it. */
+  described: number;
   /** Ads that could not be read, which says nothing about them. */
   failed: number;
 }

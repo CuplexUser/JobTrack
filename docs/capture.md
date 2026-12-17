@@ -3,6 +3,9 @@
 Three ways to get a job ad into JobTrack without retyping it, and one piece of security that
 had to come with them.
 
+The text of the ad is saved as the opening's `description`, which is what its fit score is
+computed from. `notes` is left for what you, or Claude, have to say about it.
+
 All three end in the same place: a **job opening** — the lightweight record for something
 you found but have not applied to yet — created through the same `createOpening` path the
 form uses, with the same company resolution. And all three run the same duplicate check the
@@ -50,14 +53,15 @@ That API also states the last day to apply, which is saved with the opening
 (`validThrough` is the same thing on a page with JSON-LD). A posting that states its last day
 only in its text ("Sista ansökningsdag 2026-12-13", "Apply by 13 December 2026") has it read
 from there, on every route, and so does an opening saved or edited with such a date in its
-notes. `POST /api/openings/check-deadlines` reads the notes of every active opening without a
-deadline again, and looks up every one that links to a Platsbanken ad, to fill in deadlines
-that are missing or were extended, and to mark postings the API no longer has as withdrawn.
+ad text or notes. `POST /api/openings/check-deadlines` reads the saved text of every active opening without
+a deadline again, and looks up every one that links to a Platsbanken ad, to fill in deadlines
+that are missing or were extended, to add the ad's text where it was never saved, and to mark
+postings the API no longer has as withdrawn.
 
 **Paste the text** (`POST /api/ingest/text`) parses what you copied, with no network
 involved. Heuristics, and honest about it: the first line is usually the title, a "Title at
 Company" or "Title | Company | City" shape is recognized, and a currency figure near the
-word "salary" becomes a salary. Everything you paste is also kept as the opening's note, so
+word "salary" becomes a salary. Everything you paste is also kept as the opening's ad text, so
 a wrong guess never loses information — minus the rows of site navigation that come along
 when the copy was made from a page rather than from the posting.
 
@@ -122,7 +126,7 @@ The company and the title are decided by the first of these that names both:
 3. **Your text selection, or the page title** — select the part of the page you care about
    before clicking and it will be used.
 
-**The location, the salary and the note are filled from whichever of them can answer.** A
+**The location, the salary and the ad text are filled from whichever of them can answer.** A
 `JobPosting` block that states the company and the title but no city is completely ordinary,
 and letting one source decide every field is what used to leave the location box empty on
 postings that say where the job is in plain sight. So the page is asked next: a location
@@ -130,7 +134,7 @@ selector, then a line in the posting that labels one ("Location: Gothenburg"). A
 posting that names no city at all is read off `jobLocationType` and
 `applicantLocationRequirements` instead, as "Remote (Sweden)".
 
-**The note is the posting, not the page it was printed on.** The description in the
+**The ad text is the posting, not the page it was printed on.** The description in the
 structured data is preferred, since that is the ad itself. Failing that the page is read,
 starting from whatever container holds the description, with the site's own furniture left
 out — navigation, header, footer, cookie banner, share buttons — and lines like "Log in",

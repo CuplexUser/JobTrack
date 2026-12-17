@@ -334,11 +334,13 @@ export interface CreateApplicationData {
   followUpOn: string | null;
   tags: string[];
   notes: string | null;
+  /** The ad's text, kept as a note of its own so it outlives the posting. */
+  posting?: string | null;
 }
 
 /**
  * Create an application, its company if new, its tags, its opening status event and its
- * first note — all inside one transaction, so a half-written application cannot exist.
+ * first notes — all inside one transaction, so a half-written application cannot exist.
  */
 export async function createApplication(
   repos: Repos,
@@ -381,6 +383,16 @@ export async function createApplication(
 
     if (data.tags.length > 0) {
       await applyTagNames(scoped, 'application', row.id, data.tags);
+    }
+
+    if (data.posting) {
+      await scoped.notes.create({
+        title: `Job ad: ${data.jobTitle}`,
+        body: data.posting,
+        targetType: 'application',
+        targetId: row.id,
+        pinned: false,
+      });
     }
 
     if (data.notes) {

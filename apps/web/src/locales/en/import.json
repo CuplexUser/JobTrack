@@ -63,7 +63,7 @@
   "posting.read": "Read",
   "posting.linkHelp": "Works on most company career pages and applicant tracking systems. LinkedIn and Indeed block automated readers. For those, copy the posting and use the other tab.",
   "posting.textPlaceholder": "Backend Engineer at Spotify\nStockholm, hybrid\nSalary: SEK 55 000 - 70 000",
-  "posting.textHelp": "Everything you paste is kept as the opening's note, so nothing is lost to a wrong guess.",
+  "posting.textHelp": "Everything you paste is kept as the opening's ad text, so nothing is lost to a wrong guess.",
   "posting.thinDraftError": "Could not make out the company and job title. Open the form and fill them in, or paste more of the posting.",
   "posting.readError": "Could not read that posting",
   "posting.untitledRole": "Untitled role",

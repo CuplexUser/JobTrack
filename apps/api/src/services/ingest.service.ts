@@ -20,7 +20,7 @@ import {
   parseJsonLdPosting,
   parsePostingText,
   platsbankenAdId,
-  postingNote,
+  postingDescription,
   readableTextFromHtml,
   sourceFromUrl,
   workModeFromText,
@@ -247,14 +247,14 @@ async function verdictFor(
  * every time.
  *
  * The page's own furniture — navigation, cookie banner, footer — is dropped before any of
- * this, so what lands in the note is the posting rather than the website around it.
+ * this, so what lands in the description is the posting rather than the website around it.
  */
 function fillFromPage(draft: PostingDraft, html: string): void {
-  if (draft.location !== null && draft.notes !== null && draft.workMode !== 'unspecified') return;
+  if (draft.location !== null && draft.description !== null && draft.workMode !== 'unspecified') return;
 
   const text = readableTextFromHtml(html);
   draft.location ??= locationFromText(text);
-  draft.notes ??= postingNote(text);
+  draft.description ??= postingDescription(text);
   if (draft.workMode === 'unspecified') {
     draft.workMode = workModeFromText(`${draft.location ?? ''} ${text.slice(0, 4000)}`);
   }
@@ -318,7 +318,8 @@ export async function ingestText(
  *
  * A posting already applied to is refused the same way, since an opening for it is a to-do
  * for work that is done. `allowDuplicate` skips both checks, for an MCP client that has
- * asked the user and been told to save anyway.
+ * asked the user and been told to save anyway. `notes` is what such a client thinks of the
+ * posting; the ad itself is already in the draft.
  *
  * Only clips and the MCP `create_opening` tool enforce it, and deliberately so:
  * `POST /api/openings` is a person typing a record on purpose, while a clip is a button that
@@ -329,7 +330,7 @@ export async function clipPosting(
   repos: Repos,
   search: SearchIndex,
   draft: PostingDraft,
-  options: { allowDuplicate?: boolean } = {},
+  options: { allowDuplicate?: boolean; notes?: string | null } = {},
 ): Promise<ClipResult> {
   if (!options.allowDuplicate) await assertNewPosting(repos, draft);
 
@@ -344,7 +345,8 @@ export async function clipPosting(
     salaryMin: draft.salaryMin,
     salaryMax: draft.salaryMax,
     salaryCurrency: draft.salaryCurrency,
-    notes: draft.notes,
+    description: draft.description,
+    notes: options.notes ?? null,
     deadlineOn: draft.deadlineOn,
   });
   return { draft, duplicate, opening };

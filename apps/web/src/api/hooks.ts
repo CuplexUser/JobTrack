@@ -331,7 +331,11 @@ export function useSaveCoverLetter() {
   return useMutation({
     mutationFn: ({ targetType, id, body }: { targetType: CoverLetterTarget; id: string; body: string }) =>
       api.saveCoverLetter(targetType, id, body),
-    onSuccess: () => invalidateCoverLetter(client),
+    onSuccess: ({ coverLetter }, { targetType, id }) => {
+      // Shown at once, so leaving the editor does not flash the old text.
+      client.setQueryData(keys.coverLetter(targetType, id), coverLetter);
+      invalidateCoverLetter(client);
+    },
   });
 }
 
@@ -365,7 +369,10 @@ export function useUpdateOpening() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: unknown }) => api.updateOpening(id, body),
-    onSuccess: () => invalidateOpenings(client),
+    onSuccess: (opening, { id }) => {
+      client.setQueryData(keys.opening(id), opening);
+      invalidateOpenings(client);
+    },
   });
 }
 

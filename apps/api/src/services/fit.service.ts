@@ -15,6 +15,7 @@
 
 import {
   hasFitCriteria,
+  postingText,
   scoreFit,
   sortByDeadline,
   type FitPosting,
@@ -56,13 +57,12 @@ async function scoreAgainst(
 ): Promise<(FitResult | null)[]> {
   if (!hasFitCriteria(profile)) return postings.map(() => null);
 
-  // What a posting says about itself: the title carries the most, the description (kept in
-  // `notes` once saved) the rest.
+  // What a posting says about itself: the title carries the most, the ad's text the rest.
   const similarities =
     profile.summary && search && postings.length > 0
       ? await search.similarityBetween(
           profile.summary,
-          postings.map((posting) => [posting.jobTitle, posting.companyName, posting.notes].filter(Boolean).join('. ')),
+          postings.map((posting) => [posting.jobTitle, posting.companyName, postingText(posting)].filter(Boolean).join('. ')),
         )
       : null;
 
@@ -217,11 +217,7 @@ export async function rankPostings(
   search: SimilaritySource,
   postings: readonly PostingToScore[],
 ): Promise<PostingScores> {
-  const fits = await scorePostings(
-    repos,
-    search,
-    postings.map(({ description, ...posting }) => ({ ...posting, notes: description })),
-  );
+  const fits = await scorePostings(repos, search, postings);
   const scored = postings.map((posting, index) => ({
     index,
     companyName: posting.companyName,

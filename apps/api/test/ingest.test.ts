@@ -101,7 +101,7 @@ describe('POST /api/ingest/url', () => {
 
     const { draft } = response.json();
     expect(draft.location).toBe('Gothenburg');
-    expect(draft.notes).toBe('Location: Gothenburg\nYou will own our deployment pipeline.');
+    expect(draft.description).toBe('Location: Gothenburg\nYou will own our deployment pipeline.');
   });
 
   it('says so when a page carries no structured job data', async () => {
@@ -217,6 +217,7 @@ const alreadySaved = (jobUrl: string) => ({
   salaryMin: null,
   salaryMax: null,
   salaryCurrency: null,
+  description: null,
   notes: null,
 });
 
@@ -234,7 +235,7 @@ describe('POST /api/ingest/clip', () => {
         location: 'Stockholm',
         workMode: 'remote',
         sourceName: 'LinkedIn',
-        notes: 'Looks interesting',
+        description: 'You will build the platform.',
       },
     });
 
@@ -242,9 +243,19 @@ describe('POST /api/ingest/clip', () => {
     const body = response.json();
     expect(body.opening.company.name).toBe('Spotify');
     expect(body.opening.workMode).toBe('remote');
+    expect(body.opening).toMatchObject({ description: 'You will build the platform.', notes: null });
     // A different role at a company you have applied to: worth saying, not worth blocking.
     expect(body.duplicate.verdict).toBe('company');
     expect(await deps.repos.jobOpenings.findMany({})).toHaveLength(1);
+  });
+
+  it('takes the ad from `notes`, where an older extension puts it', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/ingest/clip',
+      payload: { ...clipped, notes: 'You will build the platform.' },
+    });
+    expect(response.json().opening).toMatchObject({ description: 'You will build the platform.', notes: null });
   });
 
   it('refuses a posting it has already saved, and names the one it has', async () => {

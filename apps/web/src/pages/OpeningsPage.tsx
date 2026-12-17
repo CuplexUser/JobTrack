@@ -156,7 +156,7 @@ export function OpeningsPage() {
       if (deadlineFilter && deadlineStatus(opening) !== deadlineFilter) return false;
       if (words.length === 0) return true;
       const haystack = normalizeText(
-        [opening.jobTitle, opening.company.name, opening.location, opening.notes].filter(Boolean).join(' '),
+        [opening.jobTitle, opening.company.name, opening.location, opening.description, opening.notes].filter(Boolean).join(' '),
       );
       return words.every((word) => haystack.includes(word));
     });
@@ -206,7 +206,6 @@ export function OpeningsPage() {
   const [ingestOpen, setIngestOpen] = useState(false);
   /** Set when the drawer was opened from a captured posting rather than from scratch. */
   const [draft, setDraft] = useState<PostingDraft | undefined>(undefined);
-  const [editing, setEditing] = useState<OpeningListItem | undefined>(undefined);
   const [converting, setConverting] = useState<OpeningListItem | null>(null);
 
   async function handleRestore(row: OpeningListItem): Promise<void> {
@@ -243,6 +242,7 @@ export function OpeningsPage() {
       const parts = [
         t('deadline.checkUpdated', { count: result.updated }),
         ...(result.checked > 0 ? [t('deadline.checkWithdrawn', { count: result.withdrawn })] : []),
+        ...(result.described > 0 ? [t('deadline.checkDescribed', { count: result.described })] : []),
         ...(result.failed > 0 ? [t('deadline.checkFailed', { count: result.failed })] : []),
       ];
       message.success(parts.join(' '));
@@ -356,14 +356,7 @@ export function OpeningsPage() {
           <Button size="small" icon={<SwapOutlined />} onClick={() => setConverting(row)}>
             {t('page.convert')}
           </Button>
-          <Button
-            size="small"
-            onClick={() => {
-              setEditing(row);
-              setDraft(undefined);
-              setDrawerOpen(true);
-            }}
-          >
+          <Button size="small" onClick={() => navigate(`/openings/${row.id}`, { state: { edit: true } })}>
             {t('page.edit')}
           </Button>
           {deleteButton(row)}
@@ -440,7 +433,6 @@ export function OpeningsPage() {
             type="primary"
             icon={<PlusOutlined />}
             onClick={() => {
-              setEditing(undefined);
               setDraft(undefined);
               setDrawerOpen(true);
             }}
@@ -570,7 +562,6 @@ export function OpeningsPage() {
           setDrawerOpen(false);
           setDraft(undefined);
         }}
-        opening={editing}
         draft={draft}
       />
 
@@ -579,7 +570,6 @@ export function OpeningsPage() {
         onClose={() => setIngestOpen(false)}
         onUse={(parsed) => {
           setIngestOpen(false);
-          setEditing(undefined);
           setDraft(parsed);
           setDrawerOpen(true);
         }}

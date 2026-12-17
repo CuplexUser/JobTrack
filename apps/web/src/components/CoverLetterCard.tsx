@@ -5,6 +5,9 @@
  * prompts), so the card mostly reads and copies; editing is here for the last touches. The
  * letter follows an opening to its application when the opening is converted, which is why
  * one component serves both detail pages.
+ *
+ * On its own the card edits and saves the letter itself. A page that edits everything at once
+ * passes `pageEdit` and takes over the text and the saving.
  */
 
 import { useState, type ClipboardEvent } from 'react';
@@ -19,6 +22,13 @@ import { useReportUnsaved } from './UnsavedChanges.js';
 interface CoverLetterCardProps {
   targetType: CoverLetterTarget;
   targetId: string;
+  pageEdit?: {
+    /** The text being edited, or null while the page only shows the letter. */
+    draft: string | null;
+    onChange: (text: string) => void;
+    /** Edit was pressed on the card. */
+    onStart: () => void;
+  };
 }
 
 export function countWords(text: string): number {
@@ -62,7 +72,7 @@ function copySelectionAsPlainText(event: ClipboardEvent<HTMLElement>): void {
   event.preventDefault();
 }
 
-export function CoverLetterCard({ targetType, targetId }: CoverLetterCardProps) {
+export function CoverLetterCard({ targetType, targetId, pageEdit }: CoverLetterCardProps) {
   const { t } = useTranslation('openings');
   const { message } = AntApp.useApp();
   const { data: letter, isLoading } = useCoverLetter(targetType, targetId);
@@ -70,9 +80,11 @@ export function CoverLetterCard({ targetType, targetId }: CoverLetterCardProps) 
   const remove = useDeleteCoverLetter();
 
   /** The text being edited, or null when the card is only showing the letter. */
-  const [draft, setDraft] = useState<string | null>(null);
+  const [ownDraft, setDraft] = useState<string | null>(null);
+  const draft = pageEdit ? pageEdit.draft : ownDraft;
   const editing = draft !== null;
-  useReportUnsaved(editing && draft.trim() !== (letter?.body ?? '').trim());
+  // The page reports its own edits, this text included.
+  useReportUnsaved(!pageEdit && editing && draft.trim() !== (letter?.body ?? '').trim());
 
   async function copy(): Promise<void> {
     if (!letter) return;
@@ -108,7 +120,9 @@ export function CoverLetterCard({ targetType, targetId }: CoverLetterCardProps) 
     }
   }
 
-  const actions = editing ? (
+  const startEditing = pageEdit ? pageEdit.onStart : () => setDraft(letter?.body ?? '');
+
+  const actions = editing && pageEdit ? null : editing ? (
     <Space>
       <Button size="small" onClick={() => setDraft(null)}>
         {t('coverLetter.cancel')}
@@ -122,7 +136,7 @@ export function CoverLetterCard({ targetType, targetId }: CoverLetterCardProps) 
       <Button size="small" type="primary" icon={<CopyOutlined />} onClick={() => void copy()}>
         {t('coverLetter.copy')}
       </Button>
-      <Button size="small" icon={<EditOutlined />} onClick={() => setDraft(letter.body)}>
+      <Button size="small" icon={<EditOutlined />} onClick={startEditing}>
         {t('coverLetter.edit')}
       </Button>
       <Popconfirm
@@ -153,7 +167,7 @@ export function CoverLetterCard({ targetType, targetId }: CoverLetterCardProps) 
         <Space direction="vertical" size={8} style={{ width: '100%' }}>
           <Input.TextArea
             value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => (pageEdit ? pageEdit.onChange : setDraft)(event.target.value)}
             autoSize={{ minRows: 12, maxRows: 30 }}
             maxLength={20000}
             placeholder={t('coverLetter.placeholder')}
@@ -187,7 +201,7 @@ export function CoverLetterCard({ targetType, targetId }: CoverLetterCardProps) 
             <Typography.Text type="secondary" style={{ maxWidth: 360, textAlign: 'center' }}>
               {t('coverLetter.emptyHint')}
             </Typography.Text>
-            <Button icon={<EditOutlined />} onClick={() => setDraft('')}>
+            <Button icon={<EditOutlined />} onClick={startEditing}>
               {t('coverLetter.write')}
             </Button>
           </Flex>

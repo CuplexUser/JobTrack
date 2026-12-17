@@ -49,7 +49,7 @@ describe('listOpenings', () => {
   });
 
   it('matches q against title, company, location and notes, requiring every word', async () => {
-    await createOpening(repos, openingInput({ jobTitle: 'Backend Engineer', notes: 'Kotlin and Postgres' }));
+    await createOpening(repos, openingInput({ jobTitle: 'Backend Engineer', description: 'Kotlin', notes: 'and Postgres' }));
     await createOpening(repos, openingInput({ companyName: 'Klarna', jobTitle: 'Data Engineer', notes: null }));
 
     const titles = async (q: string) => (await listOpenings(repos, { q })).map((o) => o.jobTitle);
@@ -199,6 +199,16 @@ describe('convertOpening', () => {
 
     const applications = await findAllMatching(repos, applicationFilterSchema.parse({}));
     expect(applications).toHaveLength(1);
+  });
+
+  it('keeps the ad and the notes as separate notes on the application', async () => {
+    const opening = await createOpening(repos, openingInput({ description: 'You will write Kotlin.', notes: 'Looks promising.' }));
+    await convertOpening(repos, opening.id, {});
+    const notes = await repos.notes.findMany({});
+    expect(notes.map((note) => [note.title, note.body]).sort()).toEqual([
+      ['Job ad: Backend Engineer', 'You will write Kotlin.'],
+      ['Notes: Backend Engineer', 'Looks promising.'],
+    ]);
   });
 
   it('archives the opening and records what it became', async () => {

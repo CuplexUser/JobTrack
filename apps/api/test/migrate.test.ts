@@ -34,24 +34,31 @@ afterEach(async () => {
 const config = () =>
   loadConfig({ DB_DRIVER: 'sqlite', DB_FILE: file, SEMANTIC_SEARCH: 'false' } as NodeJS.ProcessEnv);
 
-/** Take the deadline columns back out, leaving the table as the previous version made it. */
+/** Take the later columns back out, leaving the table as the previous version made it. */
 function downgrade(): void {
   const db = new DatabaseSync(file);
   db.exec('ALTER TABLE job_openings DROP COLUMN deadline_on');
   db.exec('ALTER TABLE job_openings DROP COLUMN withdrawn_on');
+  db.exec('ALTER TABLE job_openings DROP COLUMN description');
   db.close();
 }
 
-describe('opening a database from before deadlines', () => {
+describe('opening a database from before deadlines and ad texts', () => {
   it('adds the columns and keeps every row', async () => {
     let repos = await createRepos(config());
-    const { id } = await createOpening(repos, openingInput({ jobTitle: 'Kept' }));
+    const { id } = await createOpening(repos, openingInput({ jobTitle: 'Kept', notes: 'My comment' }));
     await repos.close();
     downgrade();
 
     repos = await createRepos(config());
     try {
-      expect(await getOpening(repos, id)).toMatchObject({ jobTitle: 'Kept', deadlineOn: null, withdrawnOn: null });
+      expect(await getOpening(repos, id)).toMatchObject({
+        jobTitle: 'Kept',
+        notes: 'My comment',
+        description: null,
+        deadlineOn: null,
+        withdrawnOn: null,
+      });
       await updateOpening(repos, id, { deadlineOn: '2026-12-31' });
       expect((await getOpening(repos, id))?.deadlineOn).toBe('2026-12-31');
     } finally {

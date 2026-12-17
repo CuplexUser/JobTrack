@@ -79,7 +79,7 @@ function readForm(): PostingDraft {
       salaryMax: null,
       salaryCurrency: null,
       sourceName: null,
-      notes: null,
+      description: null,
       deadlineOn: null,
     }),
     companyName: $<HTMLInputElement>('company').value.trim(),
@@ -191,7 +191,12 @@ async function save(): Promise<void> {
   setStatus('Saving…');
 
   try {
-    const result = await callApi<ClipResponse>(settings, '/api/ingest/clip', payload);
+    const result = await callApi<ClipResponse>(settings, '/api/ingest/clip', {
+      ...payload,
+      // A JobTrack from before the ad had a field of its own reads it from `notes`. Newer ones
+      // ignore this copy.
+      notes: payload.description,
+    });
     const warning = describeDuplicate(result.duplicate);
     setStatus(warning ? `Saved. ${warning}` : 'Saved to JobTrack.', warning ? 'info' : 'ok');
     button.textContent = 'Saved';

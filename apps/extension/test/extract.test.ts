@@ -66,7 +66,7 @@ describe('buildDraft', () => {
     );
 
     expect(draft.location).toBe('Gothenburg');
-    expect(draft.notes).toContain('build pipeline');
+    expect(draft.description).toContain('build pipeline');
   });
 
   it('keeps the site navigation out of the note', () => {
@@ -83,7 +83,7 @@ describe('buildDraft', () => {
       }),
     );
 
-    expect(draft.notes).toBe('You will own the build pipeline.');
+    expect(draft.description).toBe('You will own the build pipeline.');
   });
 
   it('reads a board with no structured data from its own layout', () => {
@@ -109,7 +109,7 @@ describe('buildDraft', () => {
     expect(draft.sourceName).toBe('LinkedIn');
   });
 
-  it('falls back to the page title, and notes the posting rather than the title', () => {
+  it('falls back to the page title, and keeps the posting rather than the title', () => {
     const { draft, method } = buildDraft(
       snapshot({
         title: 'Backend Engineer - Acme - Stockholm',
@@ -126,7 +126,7 @@ describe('buildDraft', () => {
     expect(method).toBe('the page title');
     expect(draft.jobTitle).toBe('Backend Engineer');
     expect(draft.companyName).toBe('Acme');
-    expect(draft.notes).toBe('You will own the build pipeline.');
+    expect(draft.description).toBe('You will own the build pipeline.');
   });
 
   it('reads LinkedIn’s "Company hiring Title in Location" tab title when the selectors miss', () => {

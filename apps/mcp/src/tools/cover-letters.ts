@@ -1,6 +1,6 @@
 /**
  * Cover letter tools. The letter is written by the assistant, from the posting (an opening's
- * `notes`) and the user's profile summary; these only store and read it, so the web app can
+ * `description`) and the user's profile summary; these only store and read it, so the web app can
  * show it ready to copy when the user applies. One letter per opening or application.
  */
 

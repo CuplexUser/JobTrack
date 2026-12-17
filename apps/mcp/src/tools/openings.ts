@@ -40,7 +40,7 @@ export function registerOpeningTools(server: McpServer, deps: Deps): void {
     'list_openings',
     {
       description:
-        "List saved job openings: opportunities found but not yet applied to, newest first. Excludes converted/dismissed openings unless includeArchived is set. Filter with `q` (words that must all appear in the title, company, location or notes), `location` (any of several, case- and accent-insensitive contains) and `source`. When the user has a profile, each row carries `fit` (0 to 100, with the reasons that raised or lowered it); `sort: 'fit'` ranks by it and `minFit` drops weak matches. Notes come back cut to a preview; call get_opening for one in full. `deadlineOn` is the last day to apply when it is known, and `deadlineStatus` warns when that is `soon` (3 days or less) or the opening has `expired`; `sort: 'deadline'` puts the least time left first, then openings with no known deadline, then expired ones. Each row says `hasCoverLetter`, so the ones still needing a letter are easy to find.",
+        "List saved job openings: opportunities found but not yet applied to, newest first. Excludes converted/dismissed openings unless includeArchived is set. Filter with `q` (words that must all appear in the title, company, location, ad or notes), `location` (any of several, case- and accent-insensitive contains) and `source`. When the user has a profile, each row carries `fit` (0 to 100, with the reasons that raised or lowered it); `sort: 'fit'` ranks by it and `minFit` drops weak matches. Notes come back cut to a preview and the ad's text not at all; call get_opening for both in full. `missingDescription: true` marks an opening saved without its ad, whose fit is unreliable until update_opening gives it a `description`. `deadlineOn` is the last day to apply when it is known, and `deadlineStatus` warns when that is `soon` (3 days or less) or the opening has `expired`; `sort: 'deadline'` puts the least time left first, then openings with no known deadline, then expired ones. Each row says `hasCoverLetter`, so the ones still needing a letter are easy to find.",
       inputSchema: openingFilterSchema,
     },
     async (filter) =>
@@ -51,7 +51,7 @@ export function registerOpeningTools(server: McpServer, deps: Deps): void {
     'get_opening',
     {
       description:
-        "Get one saved job opening by id, in full: the posting text is in `notes`. Carries `fit` (0 to 100, with reasons) when the user has a profile, and `coverLetter` (`body`, `updatedAt`) once one has been saved, null before.",
+        "Get one saved job opening by id, in full: the ad's text is in `description`, and comments about it in `notes` (an older opening without a `description` may hold its ad in `notes`). Carries `fit` (0 to 100, with reasons) when the user has a profile, and `coverLetter` (`body`, `updatedAt`) once one has been saved, null before.",
       inputSchema: idOnly,
     },
     async ({ id }) => {
@@ -69,7 +69,7 @@ export function registerOpeningTools(server: McpServer, deps: Deps): void {
     'create_opening',
     {
       description:
-        "Save a job opportunity for later, when you don't have time to apply right now or don't have all the details yet. Lighter-weight than create_application: no status, no tags. For a posting found on Platsbanken, `jobUrl` is the ad's own link (https://arbetsformedlingen.se/platsbanken/annonser/<id>), even when applying happens on the employer's site: that link is what keeps the deadline up to date and notices when the ad is taken down. The last day to apply goes in `deadlineOn`, not in `notes`; notes are for the posting text and your assessment of it. The saved opening comes back with its `fit` when the user has a profile. To judge a posting before saving it, use score_postings. Refuses a posting that is already saved as an opening or already applied to (same link, or same company and title when a link is missing): the result is `saved: false` with the `reason` and the `existing` record. Tell the user; only if they still want a second copy, call again with `allowDuplicate: true`.",
+        "Save a job opportunity for later, when you don't have time to apply right now or don't have all the details yet. Lighter-weight than create_application: no status, no tags. Always put the ad's complete text in `description`, word for word and not summarized: the `fit` score is computed from it. `notes` is for your own assessment and comments, and is not scored. When the ad has a link that can be read, prefer capture_posting with `save: true`, which stores the full text for you and takes `notes` too. For a posting found on Platsbanken, `jobUrl` is the ad's own link (https://arbetsformedlingen.se/platsbanken/annonser/<id>), even when applying happens on the employer's site: that link is what keeps the deadline up to date and notices when the ad is taken down. The last day to apply goes in `deadlineOn`, not in `notes`. The saved opening comes back with its `fit` when the user has a profile. To judge a posting before saving it, use score_postings. Refuses a posting that is already saved as an opening or already applied to (same link, or same company and title when a link is missing): the result is `saved: false` with the `reason` and the `existing` record. Tell the user; only if they still want a second copy, call again with `allowDuplicate: true`.",
       inputSchema: createOpeningToolSchema,
     },
     async ({ allowDuplicate, ...input }) => {
@@ -82,14 +82,23 @@ export function registerOpeningTools(server: McpServer, deps: Deps): void {
           throw error;
         }
       }
-      return jsonResult(await withFit(await createOpening(repos, input)));
+      const opening = await createOpening(repos, input);
+      return jsonResult({
+        ...(await withFit(opening)),
+        ...(opening.description
+          ? {}
+          : {
+              warning:
+                'Saved without the text of the ad, so the fit is unreliable. If you have the ad, call update_opening with its full text in `patch.description`.',
+            }),
+      });
     },
   );
 
   server.registerTool(
     'update_opening',
     {
-      description: 'Update fields on a saved opening. Only the fields set in `patch` are changed.',
+      description: 'Update fields on a saved opening. Only the fields set in `patch` are changed. `description` is the full text of the ad, which the fit score is computed from; `notes` is for comments about it. Setting either replaces what was there, so include what should be kept.',
       inputSchema: z.object({ id: z.string().min(1), patch: patchJobOpeningSchema }),
     },
     async ({ id, patch }) => {

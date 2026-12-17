@@ -24,6 +24,7 @@ const posting = (over: Partial<FitPosting> = {}): FitPosting => ({
   salaryMin: null,
   salaryMax: null,
   salaryCurrency: null,
+  description: null,
   notes: null,
   ...over,
 });
@@ -129,21 +130,29 @@ describe('scoreFit', () => {
 
   it('takes a large share off for each excluded keyword, matched as a whole word', () => {
     const avoid = profile({ targetTitles: ['Backend Engineer'], excludeKeywords: ['PHP'] });
-    const clean = scoreFit(avoid, posting({ notes: 'We use Kotlin.' }))!;
-    const flagged = scoreFit(avoid, posting({ notes: 'Legacy PHP monolith.' }))!;
+    const clean = scoreFit(avoid, posting({ description: 'We use Kotlin.' }))!;
+    const flagged = scoreFit(avoid, posting({ description: 'Legacy PHP monolith.' }))!;
     expect(clean.score).toBe(100);
     expect(flagged.score).toBe(100 - DEFAULT_FIT_WEIGHTS.excludedPenalty);
     expect(flagged.reasons[0]).toMatchObject({ factor: 'excluded', effect: 'minus' });
     // Whole words only: "phpstorm" is not "php".
-    expect(scoreFit(avoid, posting({ notes: 'Licenses for PhpStorm.' }))!.score).toBe(100);
+    expect(scoreFit(avoid, posting({ description: 'Licenses for PhpStorm.' }))!.score).toBe(100);
   });
 
   it('rewards wanted keywords, capped so three hits are enough for full credit', () => {
     const wants = profile({ includeKeywords: ['Kotlin', 'Postgres', 'Kafka', 'Go'] });
-    expect(scoreFit(wants, posting({ notes: 'Kotlin and Postgres and Kafka' }))!.score).toBe(100);
-    expect(scoreFit(wants, posting({ notes: 'Kotlin only' }))!.score).toBe(33);
+    expect(scoreFit(wants, posting({ description: 'Kotlin and Postgres and Kafka' }))!.score).toBe(100);
+    expect(scoreFit(wants, posting({ description: 'Kotlin only' }))!.score).toBe(33);
     // "Go" must not match "Google".
-    expect(scoreFit(wants, posting({ notes: 'Formerly at Google' }))!.score).toBe(0);
+    expect(scoreFit(wants, posting({ description: 'Formerly at Google' }))!.score).toBe(0);
+  });
+
+  it('reads the ad and not the comments about it, unless the comments are all there is', () => {
+    const avoid = profile({ targetTitles: ['Backend Engineer'], excludeKeywords: ['PHP'] });
+    const ad = 'We use Kotlin.';
+    expect(scoreFit(avoid, posting({ description: ad, notes: 'No PHP, good.' }))!.score).toBe(100);
+    // An opening saved before the two were separate fields.
+    expect(scoreFit(avoid, posting({ notes: 'Legacy PHP monolith.' }))!.score).toBeLessThan(100);
   });
 
   it('adds the summary comparison only when a similarity is supplied', () => {

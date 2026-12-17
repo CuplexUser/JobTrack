@@ -44,7 +44,7 @@ describe('checkDeadlines', () => {
       2: { body: { application_deadline: '2027-01-15T23:59:59' } },
     });
 
-    expect(await checkDeadlines(deps.repos)).toEqual({ checked: 2, updated: 2, withdrawn: 0, failed: 0 });
+    expect(await checkDeadlines(deps.repos)).toEqual({ checked: 2, updated: 2, withdrawn: 0, described: 0, failed: 0 });
     expect((await getOpening(deps.repos, missing.id))?.deadlineOn).toBe('2027-02-27');
     expect((await getOpening(deps.repos, extended.id))?.deadlineOn).toBe('2027-01-15');
     expect(await checkDeadlines(deps.repos)).toMatchObject({ updated: 0 });
@@ -87,7 +87,7 @@ describe('checkDeadlines', () => {
     const archived = await createOpening(deps.repos, openingInput({ jobTitle: 'Archived', jobUrl: adUrl('1') }));
     await updateOpening(deps.repos, archived.id, { archived: true });
     const spy = stubAds({});
-    expect(await checkDeadlines(deps.repos)).toEqual({ checked: 0, updated: 0, withdrawn: 0, failed: 0 });
+    expect(await checkDeadlines(deps.repos)).toEqual({ checked: 0, updated: 0, withdrawn: 0, described: 0, failed: 0 });
     expect(spy).not.toHaveBeenCalled();
   });
 
@@ -97,7 +97,7 @@ describe('checkDeadlines', () => {
     await deps.repos.jobOpenings.update(id, { notes: 'Sista ansökningsdag 2027-01-18.' } as never);
     const spy = stubAds({});
 
-    expect(await checkDeadlines(deps.repos)).toEqual({ checked: 0, updated: 1, withdrawn: 0, failed: 0 });
+    expect(await checkDeadlines(deps.repos)).toEqual({ checked: 0, updated: 1, withdrawn: 0, described: 0, failed: 0 });
     expect(spy).not.toHaveBeenCalled();
     expect((await getOpening(deps.repos, id))?.deadlineOn).toBe('2027-01-18');
   });
@@ -108,6 +108,21 @@ describe('checkDeadlines', () => {
     stubAds({ 1: { body: { application_deadline: '2027-01-25' } } });
     expect(await checkDeadlines(deps.repos)).toMatchObject({ checked: 1, updated: 1 });
     expect((await getOpening(deps.repos, id))?.deadlineOn).toBe('2027-01-25');
+  });
+
+  it("adds the ad's text to an opening saved without it, and leaves the notes alone", async () => {
+    const bare = await createOpening(deps.repos, openingInput({ jobTitle: 'A', jobUrl: adUrl('1'), notes: 'Short commute' }));
+    const full = await createOpening(deps.repos, openingInput({ jobTitle: 'B', jobUrl: adUrl('2'), description: 'Mine' }));
+    // Captured before the ad had a field of its own.
+    const old = await createOpening(deps.repos, openingInput({ jobTitle: 'C', jobUrl: adUrl('3'), notes: 'You will write Kotlin.' }));
+    const ad = { body: { description: { text: 'You will write Kotlin.' } } };
+    stubAds({ 1: ad, 2: ad, 3: ad });
+
+    expect(await checkDeadlines(deps.repos)).toMatchObject({ described: 2, updated: 0 });
+    expect(await getOpening(deps.repos, bare.id)).toMatchObject({ description: 'You will write Kotlin.', notes: 'Short commute' });
+    expect(await getOpening(deps.repos, full.id)).toMatchObject({ description: 'Mine' });
+    expect(await getOpening(deps.repos, old.id)).toMatchObject({ description: 'You will write Kotlin.', notes: null });
+    expect(await checkDeadlines(deps.repos)).toMatchObject({ described: 0 });
   });
 
   it('gives up when the API is down rather than trying every ad', async () => {
@@ -129,6 +144,13 @@ describe('a deadline stated in the notes', () => {
       openingInput({ jobTitle: 'Set', notes: 'Sista ansökningsdag 2027-01-18.', deadlineOn: '2027-01-20' }),
     );
     expect(set.deadlineOn).toBe('2027-01-20');
+  });
+
+  it('is read from the ad as well, but not again when only the notes change', async () => {
+    const { id, deadlineOn } = await createOpening(deps.repos, openingInput({ description: 'Sista ansökningsdag 2027-01-18.' }));
+    expect(deadlineOn).toBe('2027-01-18');
+    await updateOpening(deps.repos, id, { deadlineOn: null });
+    expect((await updateOpening(deps.repos, id, { notes: 'x' }))?.deadlineOn).toBeNull();
   });
 
   it('fills in a missing deadline when the notes change, but not one the edit clears', async () => {
@@ -214,6 +236,6 @@ describe('over HTTP', () => {
   it('runs the check', async () => {
     const response = await app.inject({ method: 'POST', url: '/api/openings/check-deadlines' });
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ checked: 0, updated: 0, withdrawn: 0, failed: 0 });
+    expect(response.json()).toEqual({ checked: 0, updated: 0, withdrawn: 0, described: 0, failed: 0 });
   });
 });

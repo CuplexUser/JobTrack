@@ -629,7 +629,7 @@ export const httpApi = {
     request<JobOpeningView>('/api/openings', { method: 'POST', body: JSON.stringify(body) }),
 
   updateOpening: (id: string, body: unknown) =>
-    request<JobOpeningView>(`/api/openings/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+    request<RankedOpening>(`/api/openings/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
 
   /** Look the saved Platsbanken ads up again for their deadlines. */
   checkDeadlines: () => request<DeadlineCheckResult>('/api/openings/check-deadlines', { method: 'POST' }),

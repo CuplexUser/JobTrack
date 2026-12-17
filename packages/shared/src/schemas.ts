@@ -364,6 +364,11 @@ export const createTagSchema = z.object({
   scope: tagScopeSchema.default('both'),
 });
 
+const OPENING_DESCRIPTION_HELP =
+  "The ad's own text, complete and word for word, never a summary. The fit score is computed from it.";
+const OPENING_NOTES_HELP =
+  'Comments about the opening: your assessment, why it is interesting, what to check. Not the text of the ad.';
+
 /**
  * A saved opportunity. Deliberately a smaller surface than `createApplicationSchema` — no
  * status, no follow-up, no tags — because an opening is a placeholder, not a tracked process
@@ -389,7 +394,8 @@ const jobOpeningFields = z.object({
     .nullish()
     .transform((v) => v ?? null),
   salaryCurrency: optionalTrimmed(8),
-  notes: optionalTrimmed(20000),
+  description: optionalTrimmed(20000).describe(OPENING_DESCRIPTION_HELP),
+  notes: optionalTrimmed(20000).describe(OPENING_NOTES_HELP),
   savedOn: dateOnly.optional(),
   /** The last day to apply, when the posting states one. */
   deadlineOn: optionalDate,
@@ -423,7 +429,8 @@ export const patchJobOpeningSchema = z
     salaryMin: z.number().int().nonnegative().nullish(),
     salaryMax: z.number().int().nonnegative().nullish(),
     salaryCurrency: optionalTrimmed(8).optional(),
-    notes: optionalTrimmed(20000).optional(),
+    description: optionalTrimmed(20000).optional().describe(OPENING_DESCRIPTION_HELP),
+    notes: optionalTrimmed(20000).optional().describe(OPENING_NOTES_HELP),
     savedOn: dateOnly.optional(),
     /** The last day to apply. Null clears it. */
     deadlineOn: dateOnly.nullish(),
@@ -471,6 +478,8 @@ export const capturePostingSchema = z
     url: z.string().trim().min(1).max(2000).optional(),
     text: z.string().min(1).max(200000).optional(),
     save: z.boolean().default(false),
+    /** With `save`, stored as the opening's notes. The ad itself is saved as its description. */
+    notes: optionalTrimmed(20000).describe(`With \`save\`: ${OPENING_NOTES_HELP}`),
     /** With `save`, save even when this posting is already saved or applied to. */
     allowDuplicate: z.boolean().default(false),
   })
@@ -534,13 +543,16 @@ export const postingDraftSchema = z
       .nullish()
       .transform((v) => v ?? null),
     salaryCurrency: optionalTrimmed(8),
+    description: optionalTrimmed(20000),
+    /** Where older versions of the extension put the ad. Read into `description`, never kept as notes. */
     notes: optionalTrimmed(20000),
     deadlineOn: optionalDate,
   })
   .refine((v) => v.salaryMin === null || v.salaryMax === null || v.salaryMin <= v.salaryMax, {
     message: 'Minimum salary cannot exceed the maximum',
     path: ['salaryMin'],
-  });
+  })
+  .transform(({ notes, ...draft }) => ({ ...draft, description: draft.description ?? notes }));
 
 /** Which configured database target to make active. */
 export const switchDbTargetSchema = z.object({

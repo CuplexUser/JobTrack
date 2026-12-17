@@ -29,13 +29,13 @@ const DESCRIPTION_CHARS = 4000;
 
 /** The draft with its description capped, and the duplicate verdict's people summarized. */
 function trimDraft(result: IngestResult) {
-  const notes = result.draft.notes;
+  const description = result.draft.description;
   const duplicate = { ...result.duplicate, contacts: result.duplicate.contacts.map(contactSummary) };
-  if (!notes || notes.length <= DESCRIPTION_CHARS) return { draft: result.draft, duplicate };
+  if (!description || description.length <= DESCRIPTION_CHARS) return { draft: result.draft, duplicate };
   return {
-    draft: { ...result.draft, notes: `${notes.slice(0, DESCRIPTION_CHARS)}…` },
+    draft: { ...result.draft, description: `${description.slice(0, DESCRIPTION_CHARS)}…` },
     duplicate,
-    notesTruncated: true as const,
+    descriptionTruncated: true as const,
   };
 }
 
@@ -58,10 +58,10 @@ export function registerCaptureTool(server: McpServer, deps: Deps): void {
     'capture_posting',
     {
       description:
-        "Read a job posting into a draft opening, from a `url` (read from the site's schema.org JobPosting data; works on most career pages and applicant tracking systems such as Greenhouse, Lever, Workday and Teamtailor) or from pasted `text` (optionally with the `url` it came from). Returns the draft plus the same duplicate verdict check_duplicate gives, and, when the user has a profile, the posting's `fit` (0 to 100, with reasons) so you can say whether it is worth saving before you do. When the posting itself is already in JobTrack, the result names it as `alreadySaved` (an opening) or `alreadyApplied` (an application). With `save: true` the draft is also saved as an opening, unless that posting is already saved or applied to: then `saved: false` comes back with the `reason` and the `existing` record. Only if the user still wants a second copy, call again with `allowDuplicate: true`. LinkedIn, Indeed and Glassdoor block automated readers: for those, ask the user to paste the posting text or use the JobTrack browser extension.",
+        "Read a job posting into a draft opening, from a `url` (read from the site's schema.org JobPosting data; works on most career pages and applicant tracking systems such as Greenhouse, Lever, Workday and Teamtailor) or from pasted `text` (optionally with the `url` it came from). Returns the draft plus the same duplicate verdict check_duplicate gives, and, when the user has a profile, the posting's `fit` (0 to 100, with reasons) so you can say whether it is worth saving before you do. When the posting itself is already in JobTrack, the result names it as `alreadySaved` (an opening) or `alreadyApplied` (an application). With `save: true` the draft is also saved as an opening, with the full ad text as its `description` (the reply may cut it, so save this way rather than by copying the draft into create_opening) and your own comments, if you pass any, as its `notes`; unless that posting is already saved or applied to: then `saved: false` comes back with the `reason` and the `existing` record. Only if the user still wants a second copy, call again with `allowDuplicate: true`. LinkedIn, Indeed and Glassdoor block automated readers: for those, ask the user to paste the posting text or use the JobTrack browser extension.",
       inputSchema: capturePostingSchema,
     },
-    async ({ url, text, save, allowDuplicate }) => {
+    async ({ url, text, save, notes, allowDuplicate }) => {
       let result: IngestResult;
       try {
         result =
@@ -92,12 +92,15 @@ export function registerCaptureTool(server: McpServer, deps: Deps): void {
           ...fitPart,
           saved: false,
           reason:
-            'The company or job title could not be identified, so nothing was saved. Ask the user for them and call create_opening with the corrected fields.',
+            'The company or job title could not be identified, so nothing was saved. Ask the user for them and call create_opening with the corrected fields, with the full ad text in `description`.',
         });
       }
 
       try {
-        const clipped = await clipPosting(repos, search, postingDraftSchema.parse(result.draft), { allowDuplicate });
+        const clipped = await clipPosting(repos, search, postingDraftSchema.parse(result.draft), {
+          allowDuplicate,
+          notes,
+        });
         search.markStale();
         // Scored again against the saved record rather than reusing the draft-time `fit`
         // above: this is what persists the score, so a later get_opening or list_openings

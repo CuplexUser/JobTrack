@@ -57,7 +57,7 @@ Keep it concise and do not change anything I have not agreed to.`),
     () =>
       userPrompt(`Help me triage my saved job openings in JobTrack.
 
-1. Call list_openings with sort set to 'fit'. If the rows carry a fit score, work through them best first and use the reasons; if they do not, I have no profile yet, so mention that filling one in (Settings in JobTrack, or update_profile) would rank these for me. For any opening whose notes were cut short, call get_opening when you need the full posting.
+1. Call list_openings with sort set to 'fit'. If the rows carry a fit score, work through them best first and use the reasons; if they do not, I have no profile yet, so mention that filling one in (Settings in JobTrack, or update_profile) would rank these for me. Call get_opening when you need the full posting or its notes. A row with missingDescription was saved without its ad, so do not trust its score; offer to add the ad's text with update_opening (description).
 2. For each opening, call check_duplicate with its company and title so you know whether I have applied there before and how that went (get_application on a prior match if it matters).
 3. Give me a table: company, title, location, how long it has been saved, prior history at the company, who I know there (the contacts check_duplicate returns), and your recommendation (apply / research first / archive) with a one-line reason.
 4. Then ask me what to do. For the ones I want to apply to, call convert_opening_to_application. For the ones I want gone, call update_opening with archived: true. Do nothing without my go-ahead.`),
@@ -74,9 +74,9 @@ Keep it concise and do not change anything I have not agreed to.`),
 
 1. Call get_profile to learn what I am looking for, and get_job_sources for where to look. If my profile is empty, stop and suggest I fill it in first (Settings in JobTrack, or update_profile).
 2. Search the sources in priority order, APIs and platforms alike, following each one's notes. Use whatever search or fetch tools you have; if you cannot reach a source, say so and move on. Search my target titles in my top-priority locations first.
-3. Call score_postings on what you found (with the description when you have it), then call check_duplicate on the best ones so you skip anything I already have.
+3. Call score_postings on what you found (with the full ad text as the description whenever you can read it), then call check_duplicate on the best ones so you skip anything I already have.
 4. Give me a table of the ten best: company, title, location, source, fit score with its main reasons, and the link.
-5. Ask which to save. Only for the ones I pick, call capture_posting with the link, or create_opening when there is no link that can be read. For an ad found on Platsbanken, save its Platsbanken link (https://arbetsformedlingen.se/platsbanken/annonser/<id>), not the employer's application page, and put the last day to apply in deadlineOn rather than in the notes.`),
+5. Ask which to save. Only for the ones I pick, call capture_posting with the link and save: true, or create_opening when there is no link that can be read. The complete ad text belongs in description, word for word, because the fit score is computed from it; your own comments go in notes. For an ad found on Platsbanken, save its Platsbanken link (https://arbetsformedlingen.se/platsbanken/annonser/<id>), not the employer's application page, and put the last day to apply in deadlineOn rather than in the notes.`),
   );
 
   server.registerPrompt(
@@ -113,7 +113,7 @@ ${email}
     ({ id }) =>
       userPrompt(`Help me prepare a job application with JobTrack. The id is ${id}.
 
-1. Call get_opening with that id; if there is no such opening, call get_application instead. The posting text is in the opening's notes. Note whether it already has a coverLetter.
+1. Call get_opening with that id; if there is no such opening, call get_application instead. The posting text is in the opening's description (or in its notes, if description is empty). Note whether it already has a coverLetter.
 2. Call get_profile: its summary is my CV and the experience I want to draw on. Call get_company for the employer, to see my history there and any notes I have kept.
 3. Summarize the role: what they are asking for, the must-haves versus nice-to-haves, and anything in my history with this company that I should keep in mind.
 4. If the profile summary is empty, ask me for my CV or the experience I want to highlight before going on. Then draft a tailored cover letter, in the language the posting is written in. Keep it specific to the posting, plain text with blank lines between paragraphs, and under 350 words.
@@ -142,7 +142,7 @@ ${email}
 1. Call get_profile. Its summary is my CV and the experience to draw on. If the summary is empty, stop and ask me for my CV (or suggest I fill in the profile in JobTrack's Settings) before writing anything.
 2. Call list_openings with sort set to 'fit'${fitFilter}. Keep only the openings with hasCoverLetter false, and take at most ${count} of them, best fit first.
 3. For each of those openings, one at a time:
-   - call get_opening for the full posting (it is in notes);
+   - call get_opening for the full posting (it is in description, or in notes if description is empty);
    - write a cover letter tailored to that posting, in the language the posting is written in: specific about why my experience fits what they ask for, plain text with blank lines between paragraphs, under 350 words, no placeholders I would have to fill in;
    - save it with save_cover_letter (targetType 'opening').
    If a posting is too thin to write a real letter for, skip it and say so rather than writing a generic one.

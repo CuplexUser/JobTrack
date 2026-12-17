@@ -160,6 +160,7 @@ export function toOpening(row: JobOpeningRow): JobOpening {
     salaryMin: row.salaryMin,
     salaryMax: row.salaryMax,
     salaryCurrency: row.salaryCurrency,
+    description: row.description,
     notes: row.notes,
     savedOn: dateOnly(row.savedOn),
     deadlineOn: row.deadlineOn ? dateOnly(row.deadlineOn) : null,

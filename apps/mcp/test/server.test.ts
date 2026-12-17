@@ -133,7 +133,7 @@ describe('discovery', () => {
 
 describe('cover letters', () => {
   async function saveOpening(jobTitle = 'Backend Engineer'): Promise<string> {
-    const { body } = await call('create_opening', { companyName: 'Acme', jobTitle, notes: POSTING });
+    const { body } = await call('create_opening', { companyName: 'Acme', jobTitle, description: POSTING });
     return body.id as string;
   }
 
@@ -214,6 +214,13 @@ describe('capture_posting', () => {
     expect(second.body.existing.id).toBe(first.body.opening.id);
   });
 
+  it('saves the whole ad, with comments kept apart from it', async () => {
+    const { body } = await call('capture_posting', { text: POSTING, save: true, notes: 'Short commute' });
+    const opening = (await call('get_opening', { id: body.opening.id })).body;
+    expect(opening.notes).toBe('Short commute');
+    expect(opening.description).toContain('Acme Robotics');
+  });
+
   it('refuses to save a posting already applied to, unless told to', async () => {
     await createApplication(deps.repos, applicationInput({ companyName: 'Acme Robotics', jobTitle: 'Backend Engineer' }));
 
@@ -242,6 +249,19 @@ describe('list_openings', () => {
     expect(body).toHaveLength(1);
     expect(body[0]).toMatchObject({ company: 'Axis', notesTruncated: true });
     expect(body[0].notes.length).toBeLessThan(1000);
+  });
+
+  it('marks the openings saved without their ad, and never carries the ad itself', async () => {
+    const bare = await call('create_opening', { companyName: 'Axis', jobTitle: 'Firmware', notes: 'Looks fun' });
+    expect(bare.body.warning).toContain('update_opening');
+    const full = await call('create_opening', { companyName: 'Spotify', jobTitle: 'Backend', description: POSTING });
+    expect(full.body.warning).toBeUndefined();
+
+    const { body } = await call('list_openings');
+    const rows = Object.fromEntries(body.map((row: { id: string }) => [row.id, row]));
+    expect(rows[bare.body.id].missingDescription).toBe(true);
+    expect(rows[full.body.id].missingDescription).toBeUndefined();
+    expect(rows[full.body.id].description).toBeUndefined();
   });
 });
 

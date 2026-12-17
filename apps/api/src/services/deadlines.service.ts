@@ -4,7 +4,8 @@
  * A posting captured now carries its deadline along, but one saved earlier or by hand does
  * not, and any ad can be extended or withdrawn after it was saved. So, on the user's request,
  * every active opening without a deadline has its saved text read for one, and every one that
- * links to a Platsbanken ad is looked up again.
+ * links to a Platsbanken ad is looked up again. An opening saved without the ad's text gets it
+ * from the same lookup, since that text is what its fit score is based on.
  */
 
 import {
@@ -13,6 +14,7 @@ import {
   parseDateOnly,
   platsbankenAdId,
   platsbankenDeadline,
+  platsbankenDescription,
   todayDateOnly,
   type DeadlineCheckResult,
 } from '@jobtrack/shared';
@@ -26,14 +28,15 @@ const AT_ONCE = 5;
 /** The app setting that records the one-time read of deadlines from older openings' notes. */
 const NOTES_READ_KEY = 'deadlinesReadFromNotes';
 
-/** The deadline an opening's notes state, when it has none of its own. */
+/** The deadline an opening's ad or notes state, when it has none of its own. */
 function notedDeadline(opening: JobOpeningRow): Date | null {
   if (opening.deadlineOn) return null;
-  const stated = deadlineFromText(opening.notes, formatDateOnly(opening.savedOn));
+  const savedOn = formatDateOnly(opening.savedOn);
+  const stated = deadlineFromText(opening.description, savedOn) ?? deadlineFromText(opening.notes, savedOn);
   return stated ? parseDateOnly(stated) : null;
 }
 
-/** Fill in every missing deadline the notes state. Returns the openings as they are now. */
+/** Fill in every missing deadline the saved text states. Returns the openings as they are now. */
 async function fillFromNotes(
   repos: Repos,
   openings: JobOpeningRow[],
@@ -73,7 +76,7 @@ export async function readDeadlinesFromNotesOnce(repos: Repos): Promise<number> 
 /**
  * Check every active opening.
  *
- * A deadline the notes state fills in a missing one. What a Platsbanken ad says wins over
+ * A deadline the saved text states fills in a missing one. What a Platsbanken ad says wins over
  * both, since deadlines get extended. An ad that states no deadline leaves a stored one alone,
  * and one that could not be read changes nothing.
  */
@@ -88,7 +91,7 @@ export async function checkDeadlines(repos: Repos): Promise<DeadlineCheckResult>
     return adId ? [{ opening, adId }] : [];
   });
   const today = parseDateOnly(todayDateOnly());
-  const result: DeadlineCheckResult = { checked: 0, updated: 0, withdrawn: 0, failed: 0 };
+  const result: DeadlineCheckResult = { checked: 0, updated: 0, withdrawn: 0, described: 0, failed: 0 };
 
   for (let start = 0; start < ads.length; start += AT_ONCE) {
     const batch = ads.slice(start, start + AT_ONCE);
@@ -111,10 +114,19 @@ export async function checkDeadlines(repos: Repos): Promise<DeadlineCheckResult>
 
       const stated = platsbankenDeadline(lookup.ad);
       const deadlineOn = stated ? parseDateOnly(stated) : opening.deadlineOn;
+      const changes: Record<string, unknown> = {};
       if (opening.withdrawnOn || deadlineOn?.getTime() !== opening.deadlineOn?.getTime()) {
-        await repos.jobOpenings.update(opening.id, { deadlineOn, withdrawnOn: null } as never);
+        Object.assign(changes, { deadlineOn, withdrawnOn: null });
         updated.add(opening.id);
       }
+      const description = opening.description === null ? platsbankenDescription(lookup.ad) : null;
+      if (description) {
+        changes.description = description;
+        // An opening captured before the ad had its own field holds that same text as its notes.
+        if (opening.notes === description) changes.notes = null;
+        result.described += 1;
+      }
+      if (Object.keys(changes).length > 0) await repos.jobOpenings.update(opening.id, changes as never);
     }
 
     // The API is down: waiting out the timeout for every remaining ad helps nobody.

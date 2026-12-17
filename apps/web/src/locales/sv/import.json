@@ -63,7 +63,7 @@
   "posting.read": "Läs",
   "posting.linkHelp": "Fungerar på de flesta företags karriärsidor och rekryteringssystem. LinkedIn och Indeed blockerar automatiska läsare. För dem, kopiera annonsen och använd den andra fliken.",
   "posting.textPlaceholder": "Backend-utvecklare hos Spotify\nStockholm, hybrid\nLön: SEK 55 000–70 000",
-  "posting.textHelp": "Allt du klistrar in sparas som tjänstens anteckning, så inget går förlorat vid en felaktig gissning.",
+  "posting.textHelp": "Allt du klistrar in sparas som tjänstens annonstext, så inget går förlorat vid en felaktig gissning.",
   "posting.thinDraftError": "Kunde inte tyda företag och titel. Öppna formuläret och fyll i dem för hand, eller klistra in mer av annonsen.",
   "posting.readError": "Kunde inte läsa den annonsen",
   "posting.untitledRole": "Namnlös roll",

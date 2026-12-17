@@ -39,7 +39,21 @@ export interface FitPosting {
   salaryMin: number | null;
   salaryMax: number | null;
   salaryCurrency: string | null;
-  notes: string | null;
+  /** The ad itself. */
+  description: string | null;
+  /** Read only when there is no `description`; see `postingText`. */
+  notes?: string | null;
+}
+
+/**
+ * The text a posting is judged by: the ad, or the notes when no ad was saved.
+ *
+ * Never both. Notes are commentary, and "no PHP, good" or "asks for PHP, which you avoid"
+ * would count as the posting itself mentioning PHP. They still stand in for a missing ad,
+ * because openings saved before the two were separate fields keep the ad in their notes.
+ */
+export function postingText(posting: Pick<FitPosting, 'description' | 'notes'>): string | null {
+  return posting.description ?? posting.notes ?? null;
 }
 
 export type FitFactor = 'title' | 'location' | 'workMode' | 'salary' | 'keywords' | 'excluded' | 'summary';
@@ -134,7 +148,7 @@ export function scoreFit(
   const reasons: FitReason[] = [];
   let earned = 0;
   let possible = 0;
-  const text = [posting.jobTitle, posting.notes].filter(Boolean).join(' ');
+  const text = [posting.jobTitle, postingText(posting)].filter(Boolean).join(' ');
 
   if (profile.targetTitles.length > 0) {
     possible += weights.title;

@@ -29,7 +29,7 @@ import {
   parseJsonLdBlocks,
   parsePostingText,
   parseSalaryText,
-  postingNote,
+  postingDescription,
   sourceFromUrl,
   workModeFromText,
   type PostingDraft,
@@ -61,7 +61,7 @@ function fillGaps(draft: PostingDraft, snapshot: PageSnapshot): void {
   const { fields } = snapshot;
 
   draft.location ??= found(fields.location) ?? locationFromText(fields.description);
-  draft.notes ??= postingNote(fields.description);
+  draft.description ??= postingDescription(fields.description);
 
   if (draft.salaryMin === null && fields.salary !== '') {
     const salary = parseSalaryText(fields.salary);
@@ -187,8 +187,8 @@ export function buildDraft(snapshot: PageSnapshot): Extraction {
   const usedSelection = snapshot.selection !== '';
   const source = usedSelection ? snapshot.selection : snapshot.title.replace(/\s+[-|·—]\s+/g, '\n');
   const draft = parsePostingText(source, url);
-  // A title-derived note would just be the title again; the page text is more useful.
-  if (!usedSelection) draft.notes = null;
+  // A title-derived description would just be the title again; the page text is more useful.
+  if (!usedSelection) draft.description = null;
   fillGaps(draft, snapshot);
 
   return { draft, method: usedSelection ? 'the text you selected' : 'the page title' };

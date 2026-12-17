@@ -32,7 +32,8 @@ export interface PostingDraft {
   salaryMax: number | null;
   salaryCurrency: string | null;
   sourceName: string | null;
-  notes: string | null;
+  /** The text of the ad. A draft has no notes: those are the user's, and are added later. */
+  description: string | null;
   /** The last day to apply, when the posting states one. */
   deadlineOn: string | null;
 }
@@ -48,7 +49,7 @@ export function emptyDraft(): PostingDraft {
     salaryMax: null,
     salaryCurrency: null,
     sourceName: null,
-    notes: null,
+    description: null,
     deadlineOn: null,
   };
 }
@@ -249,26 +250,26 @@ function orNull(value: string, max: number): string | null {
 
 // ---------------------------------------------------------------- page text
 
-/** A note longer than this is not a posting any more, it is a website. */
-export const MAX_NOTE_LENGTH = 20_000;
+/** A description longer than this is not a posting any more, it is a website. */
+export const MAX_DESCRIPTION_LENGTH = 20_000;
 
 /**
- * What a posting is worth keeping as a note, or null when there is nothing left.
+ * What of a posting's text is worth keeping, or null when there is nothing left.
  *
  * One place decides it for all three capture routes, so an opening clipped from a page
  * carries the same kind of text as one pasted in by hand: the posting's own words, with
  * their line breaks, and without the page they were printed on.
  */
-export function postingNote(text: string): string | null {
-  const note = tidyLines(stripPageChrome(text));
-  if (note === '') return null;
-  return note.length > MAX_NOTE_LENGTH ? note.slice(0, MAX_NOTE_LENGTH) : note;
+export function postingDescription(text: string): string | null {
+  const description = tidyLines(stripPageChrome(text));
+  if (description === '') return null;
+  return description.length > MAX_DESCRIPTION_LENGTH ? description.slice(0, MAX_DESCRIPTION_LENGTH) : description;
 }
 
 /**
  * Elements that are the site rather than the posting. Dropped whole, contents included,
  * because a navigation bar's text is exactly the "Log in / Language / Search" noise that
- * makes a captured note unreadable.
+ * makes a captured posting unreadable.
  */
 const CHROME_ELEMENTS =
   /<(nav|header|footer|aside|script|style|noscript|form|select|button|svg|template|dialog)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
@@ -331,8 +332,8 @@ export function readableTextFromHtml(html: string): string {
  *
  * Matched whole, never as a substring: "Search" on a line of its own is a navigation link,
  * while "Search" inside "you will own our search stack" is the job. Anything that needs
- * more judgment than that is left in — a note with one stray line is a small annoyance,
- * a note missing a requirement is a wrong record.
+ * more judgment than that is left in — an ad with one stray line is a small annoyance,
+ * an ad missing a requirement is a wrong record.
  */
 const CHROME_LINES = new Set([
   'about',
@@ -722,10 +723,10 @@ export function parseJsonLdBlocks(blocks: readonly string[], url?: string): Post
   // The posting's own `description`, which is the job ad and nothing else — no navigation,
   // no cookie banner, no "Log in" from the page it was printed on. It is HTML in nearly
   // every applicant tracking system, so it is read the way a reader would see it.
-  draft.notes = postingNote(htmlToText(firstString(node.description)));
+  draft.description = postingDescription(htmlToText(firstString(node.description)));
 
   // Plenty of postings leave `validThrough` out and write the last day into the ad instead.
-  draft.deadlineOn = dayFrom(node.validThrough) ?? deadlineFromText(draft.notes);
+  draft.deadlineOn = dayFrom(node.validThrough) ?? deadlineFromText(draft.description);
 
   return draft;
 }
@@ -772,6 +773,12 @@ function workModeFromPlatsbankenLabel(label: string): WorkMode | null {
   return null;
 }
 
+/** The text of an ad, or null when it carries none. */
+export function platsbankenDescription(ad: PlatsbankenAd): string | null {
+  const html = firstString(ad.description?.text_formatted, ad.description?.text);
+  return postingDescription(html.includes('<') ? htmlToText(html) : html);
+}
+
 export function draftFromPlatsbankenAd(ad: PlatsbankenAd, url: string): PostingDraft {
   const draft = emptyDraft();
   draft.companyName = clean(firstString(ad.employer?.name));
@@ -784,18 +791,17 @@ export function draftFromPlatsbankenAd(ad: PlatsbankenAd, url: string): PostingD
   draft.location = orNull(place, 200);
 
   const modelLabel = clean(firstString(ad.workplace_model?.label));
-  const html = firstString(ad.description?.text_formatted, ad.description?.text);
-  const note = postingNote(html.includes('<') ? htmlToText(html) : html);
-  draft.notes = note;
+  const description = platsbankenDescription(ad);
+  draft.description = description;
   draft.workMode =
     workModeFromPlatsbankenLabel(modelLabel) ??
-    workModeFromText(`${draft.location ?? ''} ${modelLabel} ${note ?? ''}`.slice(0, 4000));
+    workModeFromText(`${draft.location ?? ''} ${modelLabel} ${description ?? ''}`.slice(0, 4000));
 
   const salary = parseSalaryText(clean(firstString(ad.salary_description)));
   draft.salaryMin = salary.min;
   draft.salaryMax = salary.max;
   draft.salaryCurrency = salary.currency;
-  draft.deadlineOn = platsbankenDeadline(ad) ?? deadlineFromText(note);
+  draft.deadlineOn = platsbankenDeadline(ad) ?? deadlineFromText(description);
 
   draft.jobUrl = orNull(url, 2000);
   draft.sourceName = sourceFromUrl(url);
@@ -923,11 +929,11 @@ export function parsePostingText(text: string, url?: string): PostingDraft {
   draft.location ??= locationFromText(lines.join('\n'));
   draft.workMode = workModeFromText(`${draft.location ?? ''} ${text.slice(0, 4000)}`);
 
-  // Everything pasted is kept as the opening's note: the parse above takes what it can
+  // Everything pasted is kept as the opening's description: the parse above takes what it can
   // recognize, and this makes sure nothing the user copied is thrown away — minus the rows
   // of site navigation that come along when the copy was made from a page rather than from
   // the posting itself.
-  draft.notes = postingNote(text);
+  draft.description = postingDescription(text);
   draft.deadlineOn = deadlineFromText(text);
 
   return draft;

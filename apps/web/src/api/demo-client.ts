@@ -1004,7 +1004,7 @@ export const demoApi: typeof httpApi = {
         company: draft.companyName,
         title: draft.jobTitle,
       });
-      const opening = await createOpening(repos, { ...draft, savedOn: undefined });
+      const opening = await createOpening(repos, { ...draft, notes: null, savedOn: undefined });
       await persist(repos);
       return { draft, duplicate, opening };
     }),

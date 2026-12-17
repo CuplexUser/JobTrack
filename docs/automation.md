@@ -40,6 +40,12 @@ Words match as whole words, ignoring case and accents, so "Go" does not match "G
 the search model is still loading after start-up, the summary part is left out and the tooltip
 says so; everything else still ranks.
 
+The posting's words are read from the opening's `description`, the full text of the ad. `notes`
+hold comments about it and are not scored, with one exception: an opening without a
+`description` is scored on its notes, because openings saved before the two were separate fields
+may hold the ad there. **Check deadlines** adds the missing text to openings that link to a
+Platsbanken ad; for others, paste it in under **Edit**.
+
 The scoring is pure code in `packages/shared/src/fit.ts`, with the weights at the top.
 
 ### Over HTTP
@@ -107,7 +113,9 @@ automatic backups is described in the README's "Backup & restore".
 fields it names, so adding a target title cannot wipe your locations. `rank_openings` returns
 openings best first with their scores and reasons, and `list_openings` accepts `sort: 'fit'`
 and `minFit`. `get_opening`, `create_opening` and `update_opening` return the opening's fit
-too. The `triage_openings` prompt works through openings best first.
+too. `create_opening` and `update_opening` take the full ad text in `description` and comments in
+`notes`, and openings saved without the ad are listed with `missingDescription: true`. The
+`triage_openings` prompt works through openings best first.
 
 Fit does not need a saved opening. `score_postings` takes up to 25 postings (a title, plus
 whatever else is known: company, location, work mode, salary, description) and returns them

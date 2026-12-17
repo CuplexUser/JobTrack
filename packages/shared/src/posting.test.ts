@@ -9,7 +9,7 @@ import {
   parsePostingText,
   parseSalaryText,
   platsbankenAdId,
-  postingNote,
+  postingDescription,
   readableTextFromHtml,
   sourceFromUrl,
   stripPageChrome,
@@ -205,7 +205,7 @@ describe('parseJsonLdPosting', () => {
     })}</script>`;
 
     const draft = parseJsonLdPosting(html);
-    expect(draft!.notes).toBe('You will own our deployment pipeline.\n• Go\n• Kubernetes');
+    expect(draft!.description).toBe('You will own our deployment pipeline.\n• Go\n• Kubernetes');
   });
 
   it('names the place a remote posting hires from, rather than none at all', () => {
@@ -276,7 +276,7 @@ describe('stripPageChrome', () => {
   });
 
   it('is nothing rather than empty when a page had nothing but chrome', () => {
-    expect(postingNote('Menu\nLog in\n\n\nSearch')).toBeNull();
+    expect(postingDescription('Menu\nLog in\n\n\nSearch')).toBeNull();
   });
 });
 
@@ -346,7 +346,7 @@ describe('parsePostingText', () => {
     expect(draft.salaryMax).toBe(70000);
     expect(draft.salaryCurrency).toBe('SEK');
     expect(draft.sourceName).toBe('LinkedIn');
-    expect(draft.notes).toContain('deployment pipeline');
+    expect(draft.description).toContain('deployment pipeline');
   });
 
   it('is unusable rather than wrong when there is nothing to go on', () => {
@@ -404,8 +404,8 @@ describe('draftFromPlatsbankenAd', () => {
     expect(draft.jobTitle).toBe('Senior .NET Developer, Workflow Engine');
     expect(draft.location).toBe('Lund, Skåne län');
     expect(draft.workMode).toBe('onsite');
-    expect(draft.notes).toContain('About the Company');
-    expect(draft.notes).toContain('Avaron builds things.');
+    expect(draft.description).toContain('About the Company');
+    expect(draft.description).toContain('Avaron builds things.');
     expect(draft.sourceName).toBe('Arbetsförmedlingen');
     expect(draft.jobUrl).toBe('https://arbetsformedlingen.se/platsbanken/annonser/31477656');
   });

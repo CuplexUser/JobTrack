@@ -93,6 +93,7 @@ export function openingInput(over: Record<string, unknown> = {}) {
     salaryMin: null,
     salaryMax: null,
     salaryCurrency: null,
+    description: null,
     notes: null,
     ...over,
   };

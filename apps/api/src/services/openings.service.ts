@@ -7,7 +7,7 @@
  * the bridge back: it builds the same `CreateApplicationData` the New Application form
  * would and hands it to `createApplication`, so a converted opening is validated and stored
  * exactly like one entered by hand — company resolution, the opening status event, the
- * linked note, all included. A cover letter written for the opening moves to the application.
+ * linked notes, all included. A cover letter written for the opening moves to the application.
  */
 
 import type { TxContext } from 'repolayer';
@@ -60,7 +60,7 @@ export async function listOpenings(
     if (source && !normalizeText(opening.sourceName ?? '').includes(source)) return false;
     if (words.length > 0) {
       const haystack = normalizeText(
-        [opening.jobTitle, opening.company.name, opening.location, opening.notes].filter(Boolean).join(' '),
+        [opening.jobTitle, opening.company.name, opening.location, opening.description, opening.notes].filter(Boolean).join(' '),
       );
       if (!words.every((word) => haystack.includes(word))) return false;
     }
@@ -209,6 +209,8 @@ export interface CreateOpeningData {
   salaryMin: number | null;
   salaryMax: number | null;
   salaryCurrency: string | null;
+  /** The text of the ad. */
+  description: string | null;
   notes: string | null;
   savedOn?: string;
   deadlineOn?: string | null;
@@ -219,9 +221,10 @@ export async function createOpening(repos: Repos, data: CreateOpeningData): Prom
   if (!companyKey(display)) throw new Error('Company name cannot be empty');
 
   const savedOn = data.savedOn ?? todayDateOnly();
-  // A deadline left out is still read from the notes when they state one: a posting saved over
-  // MCP often carries "Sista ansökningsdag ..." in its text rather than in the field.
-  const deadlineOn = data.deadlineOn || deadlineFromText(data.notes, savedOn);
+  // A deadline left out is still read from the ad or the notes when they state one: a posting
+  // saved over MCP often carries "Sista ansökningsdag ..." in its text rather than in the field.
+  const deadlineOn =
+    data.deadlineOn || deadlineFromText(data.description, savedOn) || deadlineFromText(data.notes, savedOn);
 
   const created = await repos.jobOpenings.withTransaction(async (_tx, ctx: TxContext) => {
     const scoped = scopedRepos(repos, ctx);
@@ -237,6 +240,7 @@ export async function createOpening(repos: Repos, data: CreateOpeningData): Prom
       salaryMin: data.salaryMin,
       salaryMax: data.salaryMax,
       salaryCurrency: data.salaryCurrency,
+      description: data.description,
       notes: data.notes,
       savedOn: parseDateOnly(savedOn),
       deadlineOn: deadlineOn ? parseDateOnly(deadlineOn) : null,
@@ -259,6 +263,7 @@ export interface PatchOpeningData {
   salaryMin?: number | null;
   salaryMax?: number | null;
   salaryCurrency?: string | null;
+  description?: string | null;
   notes?: string | null;
   savedOn?: string;
   deadlineOn?: string | null;
@@ -285,6 +290,7 @@ export async function updateOpening(
   if (patch.salaryMin !== undefined) changes.salaryMin = patch.salaryMin;
   if (patch.salaryMax !== undefined) changes.salaryMax = patch.salaryMax;
   if (patch.salaryCurrency !== undefined) changes.salaryCurrency = patch.salaryCurrency;
+  if (patch.description !== undefined) changes.description = patch.description;
   if (patch.notes !== undefined) changes.notes = patch.notes;
   if (patch.savedOn !== undefined) changes.savedOn = parseDateOnly(patch.savedOn);
   if (patch.deadlineOn !== undefined) {
@@ -292,10 +298,14 @@ export async function updateOpening(
   }
   if (patch.archived !== undefined) changes.archived = patch.archived;
   const before = toOpening(existing);
-  // Notes that state a deadline fill it in when the opening has none and the edit sets none.
+  // New text that states a deadline fills it in when the opening has none and the edit sets
+  // none. Only text this edit changed is read, so a deadline cleared earlier stays cleared.
   let deadlineOn = patch.deadlineOn;
-  if (patch.notes !== undefined && patch.notes !== before.notes && before.deadlineOn === null && !deadlineOn) {
-    const stated = deadlineFromText(patch.notes, patch.savedOn ?? before.savedOn);
+  if (before.deadlineOn === null && !deadlineOn) {
+    const savedOn = patch.savedOn ?? before.savedOn;
+    const stated =
+      (patch.description !== before.description ? deadlineFromText(patch.description, savedOn) : null) ??
+      (patch.notes !== before.notes ? deadlineFromText(patch.notes, savedOn) : null);
     if (stated) {
       changes.deadlineOn = parseDateOnly(stated);
       deadlineOn = stated;
@@ -367,6 +377,7 @@ export async function convertOpening(
     salaryCurrency: opening.salaryCurrency,
     followUpOn: null,
     tags: input.tags ?? [],
+    posting: opening.description,
     notes: opening.notes,
   };
 
