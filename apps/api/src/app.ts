@@ -38,6 +38,8 @@ export interface BuildAppOptions {
    * since `jobtrack` is what a user installs and runs.
    */
   app?: PackageIdentity;
+  /** Called after every request that may have changed something. */
+  onWrite?: () => void;
 }
 
 export async function buildApp(deps: Deps, options: BuildAppOptions = {}): Promise<FastifyInstance> {
@@ -75,6 +77,13 @@ export async function buildApp(deps: Deps, options: BuildAppOptions = {}): Promi
   );
 
   registerErrorHandler(app);
+
+  const { onWrite } = options;
+  if (onWrite) {
+    app.addHook('onResponse', async (request, reply) => {
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && reply.statusCode < 400) onWrite();
+    });
+  }
 
   await app.register(async (instance) => applicationRoutes(instance, deps));
   await app.register(async (instance) => companyRoutes(instance, deps));

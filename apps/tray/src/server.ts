@@ -57,7 +57,11 @@ export async function startServer(): Promise<RunningServer> {
 
   // `app` so /api/meta — and the web UI's About card — report the `jobtrack` package the
   // user installed, rather than the @jobtrack/api version underneath it.
-  const app = await buildApp({ repos, search, config }, { logger: true, app: APP_PACKAGE });
+  let jobs: BackgroundJobs | undefined;
+  const app = await buildApp(
+    { repos, search, config },
+    { logger: true, app: APP_PACKAGE, onWrite: () => jobs?.refreshFitSoon() },
+  );
 
   const webDist = resolveWebDist();
   if (webDist) {
@@ -98,7 +102,7 @@ export async function startServer(): Promise<RunningServer> {
 
   // Only once listening: a second JobTrack that lost the port race exits above, and must not
   // have started running rules against the shared database first.
-  const jobs = startBackgroundJobs({ repos, search, config }, {
+  jobs = startBackgroundJobs({ repos, search, config }, {
     log: (message, error) => console.warn(`[jobs] ${message}`, error ?? ''),
   });
 

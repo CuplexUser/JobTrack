@@ -586,7 +586,9 @@ async function similarityBetweenTexts(
     adHocVectors.clear();
     missing = all;
   }
-  const BATCH = 32;
+  // Small, because the model blocks the process for a whole batch and other requests only get
+  // through between two. Larger ones are no faster per passage.
+  const BATCH = 4;
   for (let i = 0; i < missing.length; i += BATCH) {
     const batch = missing.slice(i, i + BATCH);
     const vectors = await embedder.embed(batch);

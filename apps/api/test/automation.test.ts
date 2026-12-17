@@ -20,7 +20,7 @@ import {
   updateRules,
 } from '../src/services/settings.service.js';
 import { autoGhostComment, runAutoGhost } from '../src/services/rules.service.js';
-import { rankOpenings, rankPostings } from '../src/services/fit.service.js';
+import { rankOpenings, rankPostings, refreshFitScores } from '../src/services/fit.service.js';
 import { startBackgroundJobs } from '../src/jobs/scheduler.js';
 import { createSnapshot, currentCounts, isEmpty, restoreSnapshot, validateSnapshot } from '../src/backup/snapshot.js';
 import { applicationInput, openingInput, testDeps } from './support/repos.js';
@@ -245,6 +245,52 @@ describe('ranking openings by fit', () => {
     await rankOpenings(repos, deps.search, { sort: 'fit' });
     expect(compare.mock.calls.at(-1)![1]).toHaveLength(3);
   });
+
+  it('scores in the background, so reading the list has nothing left to compare', async () => {
+    await updateProfile(repos, { summary: 'backend engineer' });
+    const messages: string[] = [];
+    const jobs = startBackgroundJobs(deps, { log: (message) => messages.push(message), initialDelayMs: 60_000 });
+    try {
+      await jobs.refreshFit();
+      await jobs.refreshFit();
+    } finally {
+      jobs.stop();
+    }
+    expect(messages).toEqual(['updated the fit score of 3 openings']);
+
+    const compare = vi.spyOn(deps.search, 'similarityBetween');
+    const ranked = await rankOpenings(repos, deps.search, { sort: 'fit' });
+    expect(ranked.every((o) => o.fit?.semanticUsed)).toBe(true);
+    expect(compare).not.toHaveBeenCalled();
+  });
+
+  it('scores again for a change made while it was running', async () => {
+    await updateProfile(repos, { targetTitles: ['Backend Engineer'] });
+    const messages: string[] = [];
+    const jobs = startBackgroundJobs(deps, { log: (message) => messages.push(message), initialDelayMs: 60_000 });
+    try {
+      const run = jobs.refreshFit();
+      await createOpening(repos, openingInput({ jobTitle: 'Data Engineer' }));
+      void jobs.refreshFit();
+      await run;
+    } finally {
+      jobs.stop();
+    }
+    expect(await repos.fitScores.count()).toBe(4);
+  });
+
+  it('stops between two openings when told to, and picks up the rest next time', async () => {
+    await updateProfile(repos, { targetTitles: ['Backend Engineer'] });
+    expect(await refreshFitScores(repos, deps.search, async () => false)).toBe(1);
+    expect(await refreshFitScores(repos, deps.search)).toBe(2);
+  });
+
+  it('has nothing to do without a profile, or again for a profile without a summary', async () => {
+    expect(await refreshFitScores(repos, deps.search)).toBe(0);
+    await updateProfile(repos, { targetTitles: ['Backend Engineer'] });
+    expect(await refreshFitScores(repos, deps.search)).toBe(3);
+    expect(await refreshFitScores(repos, deps.search)).toBe(0);
+  });
 });
 
 describe('scoring postings that are not saved', () => {
@@ -294,6 +340,17 @@ describe('over HTTP', () => {
 
   afterEach(async () => {
     await app.close();
+  });
+
+  it('reports writes that went through, and neither reads nor refused ones', async () => {
+    const onWrite = vi.fn();
+    const watched = await buildApp(deps, { onWrite });
+    await watched.inject({ method: 'GET', url: '/api/profile' });
+    await watched.inject({ method: 'PUT', url: '/api/rules', payload: { autoGhostAfterDays: 3 } });
+    expect(onWrite).not.toHaveBeenCalled();
+    await watched.inject({ method: 'PUT', url: '/api/profile', payload: { salaryFloor: 650000 } });
+    expect(onWrite).toHaveBeenCalledTimes(1);
+    await watched.close();
   });
 
   it('saves a partial profile without wiping the rest, and ranks openings with it', async () => {

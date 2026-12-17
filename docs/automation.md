@@ -53,6 +53,13 @@ part the profile says nothing about, such as a missing salary floor, is not coun
 The summary is compared with the ad passage by passage, and the ad's three closest passages
 count. The search model is multilingual, so an English summary matches a Swedish ad.
 
+Scores are stored, and kept up to date in the background while the server is running (from the
+API or the tray app, never from the MCP server): soon after start, so an update that changes the
+scoring is dealt with before you look, a few seconds after you save something, and every five
+minutes for changes made through the MCP server. It scores one opening at a time and rests in
+between, so it does not wait for the computer to be idle. Opening the page before it has finished
+scores whatever is left there and then.
+
 The scoring is pure code in `packages/shared/src/fit.ts`.
 
 ### Over HTTP

@@ -31,7 +31,7 @@ import {
 import type { Repos } from '../db/repos.js';
 import type { SearchIndex } from '../search/index.js';
 import { hashText } from '../lib/hash.js';
-import { listOpenings } from './openings.service.js';
+import { getOpening, listOpenings } from './openings.service.js';
 import { getFitWeights, getProfile } from './settings.service.js';
 
 type SimilaritySource = Pick<SearchIndex, 'similarityBetween' | 'embedderReady'> | null;
@@ -103,6 +103,47 @@ function fitFingerprinter(profile: FitProfile, weights: FitWeights): (posting: S
   return (posting) => `${criteria}:${hashText(JSON.stringify(posting))}`;
 }
 
+interface StaleOpening {
+  index: number;
+  opening: JobOpeningView;
+  fingerprint: string;
+}
+
+/**
+ * The stored scores that still hold, lined up with `openings`, and the openings that need a new one.
+ *
+ * A row scored without the summary comparison is stale once the model is ready, but only when
+ * there is a summary to compare: without one, scoring again would give the same row forever.
+ */
+async function readStoredScores(
+  repos: Repos,
+  search: SimilaritySource,
+  profile: FitProfile,
+  weights: FitWeights,
+  openings: readonly JobOpeningView[],
+) {
+  const stored = await repos.fitScores.findMany({
+    where: [{ field: 'openingId', op: 'in', value: openings.map((o) => o.id) }],
+  });
+  const storedByOpeningId = new Map(stored.map((row) => [row.openingId, row]));
+  const canCompare = Boolean(profile.summary?.trim()) && (search?.embedderReady ?? false);
+  const fingerprintOf = fitFingerprinter(profile, weights);
+
+  const results: (FitResult | null)[] = Array.from({ length: openings.length }, () => null);
+  const stale: StaleOpening[] = [];
+  openings.forEach((opening, index) => {
+    const fingerprint = fingerprintOf(toScorable(opening));
+    const row = storedByOpeningId.get(opening.id);
+    const outgrown = row?.semanticUsed === false && canCompare;
+    if (row && row.fingerprint === fingerprint && !outgrown) {
+      results[index] = { score: row.score, reasons: row.reasons as FitReason[], semanticUsed: row.semanticUsed };
+    } else {
+      stale.push({ index, opening, fingerprint });
+    }
+  });
+  return { storedByOpeningId, results, stale };
+}
+
 /**
  * Fit for saved openings, read from `fit_scores` when the stored row is still good for the
  * current profile, weights and opening, computed and persisted otherwise.
@@ -128,27 +169,7 @@ async function scoreOpenings(
 ): Promise<(FitResult | null)[]> {
   if (!hasFitCriteria(profile) || openings.length === 0) return openings.map(() => null);
 
-  const stored = await repos.fitScores.findMany({
-    where: [{ field: 'openingId', op: 'in', value: openings.map((o) => o.id) }],
-  });
-  const storedByOpeningId = new Map(stored.map((row) => [row.openingId, row]));
-  const semanticReady = search?.embedderReady ?? false;
-
-  const results: (FitResult | null)[] = Array.from({ length: openings.length });
-  const stale: { index: number; opening: JobOpeningView; fingerprint: string }[] = [];
-
-  const fingerprintOf = fitFingerprinter(profile, weights);
-
-  openings.forEach((opening, index) => {
-    const fingerprint = fingerprintOf(toScorable(opening));
-    const row = storedByOpeningId.get(opening.id);
-    const outgrown = row?.semanticUsed === false && semanticReady;
-    if (row && row.fingerprint === fingerprint && !outgrown) {
-      results[index] = { score: row.score, reasons: row.reasons as FitReason[], semanticUsed: row.semanticUsed };
-    } else {
-      stale.push({ index, opening, fingerprint });
-    }
-  });
+  const { storedByOpeningId, results, stale } = await readStoredScores(repos, search, profile, weights, openings);
 
   if (stale.length > 0) {
     const similarityKeyOf = (opening: JobOpeningView) =>
@@ -204,6 +225,37 @@ export async function fitOpening(
   const [profile, weights] = await Promise.all([getProfile(repos), getFitWeights(repos)]);
   const [fit] = await scoreOpenings(repos, search, profile, weights, [opening]);
   return { ...opening, fit: fit ?? null };
+}
+
+/**
+ * Bring the stored scores of the active openings up to date, so the Openings page finds them
+ * ready. Returns how many were scored; nothing to do costs one read of the openings.
+ *
+ * One opening at a time, each saved as it is done: comparing an ad with the summary blocks the
+ * process while it runs. `pause` is called after each with how long it took, and stops the run
+ * by returning false. Every opening is scored against the profile as it is at that moment.
+ */
+export async function refreshFitScores(
+  repos: Repos,
+  search: SimilaritySource,
+  pause: (tookMs: number) => Promise<boolean> = async () => true,
+): Promise<number> {
+  const [openings, profile, weights] = await Promise.all([listOpenings(repos), getProfile(repos), getFitWeights(repos)]);
+  if (!hasFitCriteria(profile) || openings.length === 0) return 0;
+  const { stale } = await readStoredScores(repos, search, profile, weights, openings);
+
+  let scored = 0;
+  for (const { opening: { id } } of stale) {
+    const startedAt = performance.now();
+    // Read again: it may have been edited or deleted since the list was made.
+    const opening = await getOpening(repos, id);
+    if (opening) {
+      await fitOpening(repos, search, opening);
+      scored += 1;
+    }
+    if (!(await pause(performance.now() - startedAt))) break;
+  }
+  return scored;
 }
 
 export interface ScoredPosting {
