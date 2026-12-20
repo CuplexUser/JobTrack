@@ -76,6 +76,10 @@ normalizing between them would mean inventing a conversion that is wrong in ways
 see. The semantic half has a similarity floor, because vector search has no concept of "no
 match" and will otherwise return the whole table ranked by accident.
 
+Documents that literally contain the query come first, ahead of the fusion: an exact title or
+company, then a partial one, then matches elsewhere in the text. Fusion alone favors whatever
+both retrievers found, which could bury the very title you typed.
+
 **Job openings.** A lighter-weight record for a role you found but are not ready to apply
 to yet — no status, no tags, just enough to find it again. "Convert" turns one into a real,
 tracked application on demand, using the same company-resolution and creation path the New

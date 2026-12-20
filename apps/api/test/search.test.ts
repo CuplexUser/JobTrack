@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RepoBundle } from '../src/db/repos.js';
 import { passagesOf, SearchIndex } from '../src/search/index.js';
+import { directMatcher, directText, DirectTier } from '../src/search/direct-match.js';
 import { DisabledEmbedder, FakeEmbedder } from '../src/search/embedder.js';
 import { bytesToVector, readVector, vectorColumns, vectorToBytes } from '../src/search/vector-codec.js';
 import { createApplication } from '../src/services/applications.service.js';
@@ -195,6 +196,60 @@ describe('SearchIndex', () => {
     expect((await search.search('compiler')).hits).toHaveLength(0);
     await search.rebuild();
     expect((await search.search('compiler')).hits.length).toBeGreaterThan(0);
+  });
+});
+
+describe('direct text matches', () => {
+  const doc = (over: Partial<Parameters<typeof directText>[0]>) =>
+    directText({ title: '', company: '', location: '', tags: '', body: '', ...over });
+
+  it('puts an exact title first even when the semantic half misses it', async () => {
+    const title = 'AI- och automationsutvecklare';
+    const exact = await createApplication(repos, applicationInput({ companyName: 'Target', jobTitle: title }));
+    for (const company of ['One', 'Two', 'Three']) {
+      await createApplication(
+        repos,
+        applicationInput({ companyName: company, jobTitle: 'AI och automationsingenjör' }),
+      );
+    }
+
+    // Everything but the exact match sits right next to the query.
+    const embedder = new FakeEmbedder();
+    vi.spyOn(embedder, 'embed').mockImplementation(async (texts) =>
+      texts.map((text) => Float32Array.from(text.includes('Target') ? [0, 1] : [1, 0])),
+    );
+    const search = new SearchIndex({ repos, embedder });
+    await search.start();
+    await search.whenSemanticReady();
+
+    const { hits } = await search.search(title.toLowerCase(), { types: ['application'] });
+    expect(hits[0]).toMatchObject({ entityId: exact.id, matchedBy: ['lexical'] });
+    expect(hits.length).toBeGreaterThan(1);
+  });
+
+  it('ranks by how directly the text matches', () => {
+    const tier = directMatcher('utvecklare');
+    expect(tier(doc({ title: 'Utvecklare' }))).toBe(DirectTier.Exact);
+    expect(tier(doc({ title: '.NET-utvecklare, Malmö' }))).toBe(DirectTier.Phrase);
+    expect(tier(doc({ title: 'Utvecklaren' }))).toBe(DirectTier.PhraseStart);
+    expect(tier(doc({ title: 'Systemutvecklare' }))).toBe(DirectTier.Compound);
+    expect(tier(doc({ title: 'Developer', tags: 'utvecklare' }))).toBe(DirectTier.AllWords);
+    expect(tier(doc({ title: 'Developer', body: 'Vi söker en utvecklare.' }))).toBe(DirectTier.Body);
+    expect(tier(doc({ title: 'Developer' }))).toBeNull();
+  });
+
+  it('matches words spread over the title, company and location', () => {
+    const app = doc({ title: 'Backend Engineer', company: 'Spotify', location: 'Malmö' });
+    expect(directMatcher('spotify backend')(app)).toBe(DirectTier.AllWords);
+    expect(directMatcher('backend malmo')(app)).toBe(DirectTier.AllWords);
+    expect(directMatcher('klarna backend')(app)).toBeNull();
+  });
+
+  it('does not match short queries inside words, or C# on the letter C', () => {
+    expect(directMatcher('ai')(doc({ title: 'Maintenance' }))).toBeNull();
+    expect(directMatcher('C#')(doc({ title: 'Cloud Engineer' }))).toBeNull();
+    expect(directMatcher('C#')(doc({ title: 'C#/.NET Developer' }))).toBe(DirectTier.Phrase);
+    expect(directMatcher('-')(doc({ title: 'Anything' }))).toBeNull();
   });
 });
 

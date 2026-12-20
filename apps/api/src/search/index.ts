@@ -11,6 +11,8 @@
  * cannot bridge vocabulary, and vector search is unreliable on exact identifiers like a
  * company name. See rrf.ts for why the fusion works on ranks rather than scores.
  *
+ * Documents that literally contain the query come before the fused rest: see direct-match.ts.
+ *
  * The index lives in memory and is rebuilt wholesale on a debounce after writes. For a
  * personal tracker — hundreds to low thousands of rows — a rebuild is milliseconds, and
  * embeddings are only recomputed for documents whose text actually changed, which the
@@ -26,6 +28,7 @@ import {
 } from '@jobtrack/shared';
 import type { Repos } from '../db/repos.js';
 import { hashText } from '../lib/hash.js';
+import { directMatcher, directText, type DirectText } from './direct-match.js';
 import type { Embedder } from './embedder.js';
 import { readVector, vectorColumns } from './vector-codec.js';
 
@@ -48,6 +51,7 @@ export interface SearchDoc {
 export interface SearchHit {
   type: DocType;
   entityId: string;
+  /** The fused score. Direct matches come first whatever theirs is, so this is not the order. */
   score: number;
   /** Which retrievers found it — surfaced in the UI as a "why this matched" hint. */
   matchedBy: ('lexical' | 'semantic')[];
@@ -93,6 +97,7 @@ export class SearchIndex {
 
   #mini = new MiniSearch<SearchDoc>(MINISEARCH_OPTIONS);
   #docs = new Map<string, SearchDoc>();
+  #directTexts = new Map<string, DirectText>();
   #vectors = new Map<string, Float32Array>();
 
   #building: Promise<void> | null = null;
@@ -183,6 +188,7 @@ export class SearchIndex {
 
     this.#mini = mini;
     this.#docs = new Map(docs.map((doc) => [doc.id, doc]));
+    this.#directTexts = new Map(docs.map((doc) => [doc.id, directText(doc)]));
     this.#stale = false;
 
     // Drop vectors for documents that no longer exist, so a deleted application cannot
@@ -402,7 +408,7 @@ export class SearchIndex {
   }
 
   /**
-   * Run both retrievers and fuse them.
+   * Run both retrievers and fuse them, with direct text matches ahead of everything else.
    *
    * When the model is not ready the lexical ranking is returned alone — degraded, but
    * never empty, and the caller is told so it can say as much.
@@ -440,12 +446,31 @@ export class SearchIndex {
       semantic: { ids: semanticIds },
     });
 
+    // Checked against every document rather than the fused ones: a word inside a compound is
+    // something neither retriever is certain to find.
+    const directTier = directMatcher(trimmed);
+    const tiers = new Map<string, number>();
+    for (const [id, text] of this.#directTexts) {
+      const tier = allowed(id) ? directTier(text) : null;
+      if (tier !== null) tiers.set(id, tier);
+    }
+
+    const fusedIds = new Set(fused.map((entry) => entry.id));
+    const directOnly = [...tiers.keys()]
+      .filter((id) => !fusedIds.has(id))
+      .sort()
+      .map((id) => ({ id, score: 0, ranks: {} as Record<string, number> }));
+
+    // The sort is stable, so within a tier the fused order stands.
+    const tierOf = (id: string): number => tiers.get(id) ?? Number.MAX_SAFE_INTEGER;
+    const ranked = [...fused, ...directOnly].sort((a, b) => tierOf(a.id) - tierOf(b.id));
+
     const hits: SearchHit[] = [];
-    for (const entry of fused) {
+    for (const entry of ranked) {
       const doc = this.#docs.get(entry.id);
       if (!doc) continue;
       const matchedBy: ('lexical' | 'semantic')[] = [];
-      if (entry.ranks.lexical !== undefined) matchedBy.push('lexical');
+      if (entry.ranks.lexical !== undefined || tiers.has(entry.id)) matchedBy.push('lexical');
       if (entry.ranks.semantic !== undefined) matchedBy.push('semantic');
       hits.push({ type: doc.type, entityId: doc.entityId, score: entry.score, matchedBy });
       if (hits.length >= limit) break;
